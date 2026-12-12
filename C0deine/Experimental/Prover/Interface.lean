@@ -4,15 +4,14 @@
  -/
 import C0deine.Top
 import C0deine.Ast.Ast
-import C0deine.Type.SyntaxTree.Dynamics
 import C0deine.Experimental.Prover.SyntaxTree.Pst
 import C0deine.Experimental.Prover.SyntaxTree.Notation
-import C0deine.Type.SyntaxTree.Dynamics.Notation
--- import C0deine.Experimental.Prover.Tactics
+import C0deine.Experimental.Prover.SyntaxTree.Dynamics
+import C0deine.Experimental.Prover.Tactics
 
 namespace C0deine.Prover
 
-open Tst.Dynamics
+open Pst.Dynamics
 
 def parse_tc (prog : String) : Option (Tst.Prog × Context.State) := do
   -- let libSearchDirs ← mkLibSearchDirs [] []
@@ -27,11 +26,11 @@ def parse_tc! (prog : String) : Tst.Prog × Context.State :=
   | some res => res
 
 
-def get_body (prog_ctx : Tst.Prog × Context.State) (func : String) := do
-  let (prog, ctx) := prog_ctx
-  let ⟨_Δ, fdef⟩ ← prog.findFuncDef (ctx.symbolCache.get! func)
-  let dyn_res := DynResult.exec_seq fdef.body.toList .nil
-  return dyn_res
+-- def get_body (prog_ctx : Tst.Prog × Context.State) (func : String) := do
+--   let (prog, ctx) := prog_ctx
+--   let ⟨_Δ, fdef⟩ ← prog.findFuncDef (ctx.symbolCache.get! func)
+--   let dyn_res := DynResult.exec_seq fdef.body.toList .nil
+--   return dyn_res
 
 open Lean Elab Command Term Meta
 
@@ -42,7 +41,7 @@ open Lean Elab Command Term Meta
 --   `(def x := 5
 --    )
 
-open C0deine.Tst.Dynamics.Notation
+open C0deine.Pst.Dynamics.Notation
 
 def _root_.Except.get! [Inhabited α] [ToString ε] : Except ε α → α
 | .ok a => a
@@ -73,11 +72,15 @@ elab "c0_init_proof" f:term : tactic => do
     setGoals prunedGoals
 
 open Qq in
-elab "c0_theorem" n:declId ":" "prove" f:term "in" p:term ":= " b:tacticSeq : command => do
-  let (prog, ctx) ← liftTermElabM do
-    let τ := Tst.Prog × Context.State
-    let prog ← Term.elabTerm p (some q(Tst.Prog × Context.State))
-    unsafe evalExpr τ (q(Tst.Prog × Context.State)) prog
+elab "c0_theorem" n:declId ":" "prove" f:term "in" p:term ":= " " by " tacs:tacticSeq : command => do
+  let prog_string ← liftTermElabM do
+    let prog ← Term.elabTerm p (some q(String))
+    unsafe evalExpr (String) (q(String)) prog
+  let ⟨prog, ctx⟩ := parse_tc! prog_string
+  -- let (prog, ctx) ← liftTermElabM do
+  --   let τ := Tst.Prog × Context.State
+  --   let prog ← Term.elabTerm p (some q(Tst.Prog × Context.State))
+  --   unsafe evalExpr τ (q(Tst.Prog × Context.State)) prog
 
   let func ← liftTermElabM do
     let func ← Term.elabTerm f (some q(String))
@@ -85,35 +88,32 @@ elab "c0_theorem" n:declId ":" "prove" f:term "in" p:term ":= " b:tacticSeq : co
 
 
   match prog.findFuncDef (ctx.symbolCache.get! func) with
-  | none => throwError s!"Could not find function ${func}"
+  | none => throwError s!"Could not find function {func} in {prog}"
   | some ⟨Δ, fdef⟩ =>
     logInfo s!"{fdef.body}"
-    let progPst ← liftTermElabM do
-      -- TODO need to implement notation
-      let pst := Pst.Prog.ofTst prog
-      return ← Lean.PrettyPrinter.delab (Lean.toExpr pst)
     let bodyPst ← liftTermElabM do
       let pst := (Pst.FDef.ofTst fdef).body
       return ← Lean.PrettyPrinter.delab (Lean.toExpr pst)
     let cmd ← `(
-      -- TODO delab/convert to PST: p Γ Δ
-      theorem $n {p Γ Δ} : ∃ H S η,
-        ({}; {}; {} |= (.exec_seq (ρ := .some (.prim .int)) (Δ := Δ) (toTst! Γ $bodyPst) .nil) [prog|p])
-   ==>* (H; S; η |= (.val (Δ:=Δ) (Γ:=Γ) (.num 150) .nil) [prog|p]) := by
-        c0_init_proof $f
-        try ($b) -- todo remove try?
+      theorem $n : ∃ H S η,
+        ({}; {}; {} |= (.exec_seq ($bodyPst) .nil))
+   ==>* (H; S; η |= (.res 150)) := (by
+        c0_init_proof ($f)
+        skip
+        ($tacs:tacticSeq)
+      )
     )
     elabCommand cmd
 
-def prog₁_string := "
-int main() {
+def prog₁ := "
+int main()
+//@ensures \\result == 150;
+{
   int x = 100 + 5 * 10;
   //@assert x == 150;
   return x;
 }"
 
-def prog₁ := parse_tc! prog₁_string
-
-
-c0_theorem test : prove "main" in prog₁ :=
-  all_goals sorry
+c0_theorem test : prove "main" in prog₁ := by
+  repeat c0_step
+  done

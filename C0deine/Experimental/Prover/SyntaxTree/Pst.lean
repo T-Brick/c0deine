@@ -11,7 +11,7 @@ open Typ
 open Numbers
 
 inductive Expr
-| num : Numbers.Int32 → Expr
+| num : _root_.Int32 → Expr
 | char : Char → Expr
 | str : String → Expr
 | var : Symbol → Expr
@@ -100,8 +100,14 @@ structure Prog where
   strings : List String
 deriving Inhabited, Lean.ToExpr
 
+def LValue.toExpr : LValue → Expr
+| .var x => .var x
+| .dot ⟨τ, lv⟩ f => .dot ⟨τ, lv.toExpr⟩ f
+| .deref ⟨τ, lv⟩ => .deref ⟨τ, lv.toExpr⟩
+| .index ⟨τ₁, lv⟩ e => .index ⟨τ₁, lv.toExpr⟩ e
+
 def Expr.ofTst : Tst.Expr Δ Γ τ → Typed Expr
-| .num _ i => ⟨τ, .num i⟩
+| .num _ i => ⟨τ, .num i.toInt.toInt32⟩
 | .char _ c => ⟨τ, .char c⟩
 | .str _ s => ⟨τ, .str s⟩
 | .var x _ => ⟨τ, .var x⟩
@@ -220,7 +226,7 @@ instance : Repr (Typed Expr) := ⟨fun te _ => Expr.typedToString te⟩
 
 def Expr.toTst (τ : Typ) (e : Expr) : Except String (Tst.Expr Δ Γ τ) := do
   match (dependent := true) τ, e with
-  | .prim .int, .num i => return .num rfl i
+  | .prim .int, .num i => return .num rfl (Numbers.Signed.ofNat i.toInt.toNat)
   | .prim .char, .char c => return .char rfl c
   | .prim .string, .str s => return .str rfl s
   | τ, .var x =>
