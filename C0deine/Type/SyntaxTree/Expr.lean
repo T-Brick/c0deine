@@ -164,6 +164,15 @@ inductive Expr (Δ : GCtx) (Γ : FCtx) : (τ : Typ) → Type
 namespace Expr
 open Typ.Notation
 
+
+inductive Value : Expr Δ Γ τ → Prop
+| num : Value (.num h n)
+| char : Value (.char h c)
+| str : Value (.str h s)
+| «true» : Value (.true h)
+| «false» : Value (.false h)
+| null : Value (.null h)
+
 /- Assert that P can be folded to some value through every sub-expression -/
 inductive Fold {Δ : GCtx} {Γ : FCtx}
     : (P : (τ : Typ) → α → Expr Δ Γ τ → Option α)
