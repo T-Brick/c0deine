@@ -116,7 +116,6 @@ inductive Cont : Cont.Res → Type
   : Expr → Cont .addr → Cont .val
 | index₂     : Address → Cont .addr → Cont .val            -- &(a[_])
 | stmt       : Stmt → Cont .val → Cont .val                -- s
-| seq_stmt   : List Stmt → Cont .val → Cont .val
 | assn₁                                                    -- assn(_, e)
   : Expr → Cont .val → Cont .addr
 | assn₂      : Address → Cont .val → Cont .val             -- assn(a, _)
@@ -132,15 +131,15 @@ inductive Cont : Cont.Res → Type
 
 instance : Inhabited (Cont .val) := ⟨.nil⟩
 
--- def Cont.consStmtList (K : Cont .val) : List Stmt → Cont .val
---   | [] => K
---   | s :: stmts => .stmt s (consStmtList K stmts)
+@[reducible, simp] def Cont.consStmtList (k : Cont .val)
+    : List Stmt → Cont .val
+  | [] => k
+  | s :: stmts => .stmt s (consStmtList k stmts)
 
 inductive DynResult : Type
 | val      : Value → Cont r → DynResult
 | eval     : Expr → Cont r → DynResult
 | exec     : Stmt → Cont r → DynResult
-| exec_seq : List Stmt → Cont r → DynResult
 | exn      : Exception → DynResult
 | nop      : Cont r → DynResult       -- maybe move into AST
 | res      : _root_.Int32 → DynResult
@@ -242,7 +241,7 @@ inductive Step.BinOp.Int : Value → BinOp.Int → Value → Value ⊕ Exception
 | rsh : BinOp.Int (.num c₁) (.rsh)   (.num c₂) (ofNum     (c₁ >>> c₂))
 
 
-def Step.ofBool : Bool → Value
+@[reducible, simp] def Step.ofBool : Bool → Value
   | true  => .true
   | false => .false
 
@@ -516,11 +515,11 @@ inductive Step.Expr : State → State → Prop
 inductive Step.Stmt : State → State → Prop
 | decl
   : Stmt (H; S; η |= .exec (.decl ⟨τ, x⟩ body) K)
-         (H; S; (η.update x .nothing) |= .exec_seq body K)
+         (H; S; (η.update x .nothing) |= .nop (Cont.consStmtList K body))
 | decl_assn
   : Stmt (H; S; η |= .exec (.decl_init ⟨τ, x⟩ e body) K)
          (H; S; (η.update x .nothing) |=
-            .eval e.data (.assn_var x (.seq_stmt body K))
+            .eval e.data (.assn_var x (Cont.consStmtList K body))
          )
 | assn_var_eq₁
   : Stmt (H; S; η |= .exec (.assign_var ⟨_, .var x⟩ e) K)
@@ -563,10 +562,10 @@ inductive Step.Stmt : State → State → Prop
          (H; S; η |= .eval e.data (.ite tt ff K))
 | ite_t
   : Stmt (H; S; η |= .val .true (.ite tt ff K))
-         (H; S; η |= .exec_seq tt K)
+         (H; S; η |= .nop (Cont.consStmtList K tt))
 | ite_f
   : Stmt (H; S; η |= .val .false (.ite tt ff K))
-         (H; S; η |= .exec_seq ff K)
+         (H; S; η |= .nop (Cont.consStmtList K ff))
 | while
   : Stmt (H; S; η |= .exec (.while e annos body) K)
          (H; S; η |=
@@ -599,37 +598,20 @@ inductive Step.Stmt : State → State → Prop
 | error₂
   : Stmt (H; S; η |= .val (.str s) (.error K))
          (H; S; η |= .exn (.error s))
-/- We skip over annotations because they are not executed.
-
-    TODO: this might need to be changed in order to reason about code, since
-      technically an annotation should add a new goal into the Lean state.
-      Likewise, this change also needs to apply to the `while` step which also
-      ignores annotations.
- -/
-| anno
-  : Stmt (H; S; η |= .exec (.anno a) K)
-         (H; S; η |= .nop K)
-
-
-inductive Step.ExecSeq : State → State → Prop
-| nil
-  : ExecSeq (H; S; η |= .exec_seq [] K)
-            (H; S; η |= .nop K)
-| cons
-  : ExecSeq (H; S; η |= .exec_seq (s :: ss) K)
-            (H; S; η |= .exec s (.seq_stmt ss K))
+| anno_assert
+  : Stmt (H; S; η |= .exec (.anno (.assert ⟨_, e⟩)) K )
+         (H; S; η |= .eval e (.assert K))
 
 inductive Step.Nop : State → State → Prop
-| seq_stmt
-  : Nop (H; S; η |= .nop (.seq_stmt ss K))
-        (H; S; η |= .exec_seq ss K)
+| exec
+  : Nop (H; S; η |= .nop (.stmt s K))
+        (H; S; η |= .exec s K)
 
 /- TODO: should also track IO interactions à la Mario's C0 impl and CompCert -/
 open Typ.Notation in
 inductive Step : State → State → Prop
 | expr : Step.Expr s₁ s₂ → Step s₁ s₂
 | stmt : Step.Stmt s₁ s₂ → Step s₁ s₂
-| exec_seq : Step.ExecSeq s₁ s₂ → Step s₁ s₂
 | nop : Step.Nop s₁ s₂ → Step s₁ s₂
 | ret : Step (H; S; η |= .val (.num n) .return) (H; S; η |= .res n)
 

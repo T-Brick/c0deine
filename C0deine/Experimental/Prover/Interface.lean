@@ -25,23 +25,7 @@ def parse_tc! (prog : String) : Tst.Prog × Context.State :=
   | none => panic! "Could not typecheck program!"
   | some res => res
 
-
--- def get_body (prog_ctx : Tst.Prog × Context.State) (func : String) := do
---   let (prog, ctx) := prog_ctx
---   let ⟨_Δ, fdef⟩ ← prog.findFuncDef (ctx.symbolCache.get! func)
---   let dyn_res := DynResult.exec_seq fdef.body.toList .nil
---   return dyn_res
-
-open Lean Elab Command Term Meta
-
--- syntax "#c0_prove" term "," term : command
-
--- macro_rules
--- | `(#c0_prove $p:term , $f:term ) =>
---   `(def x := 5
---    )
-
-open C0deine.Pst.Dynamics.Notation
+open Lean Elab Command Term Meta C0deine.Pst.Dynamics.Notation
 
 def _root_.Except.get! [Inhabited α] [ToString ε] : Except ε α → α
 | .ok a => a
@@ -59,12 +43,16 @@ elab "c0_init_proof" f:term : tactic => do
     evalTactic (← `(tactic| constructor))
     evalTactic (← `(tactic| apply Exists.intro {}))
     evalTactic (← `(tactic| constructor))
+    evalTactic (← `(tactic| constructor))
+    evalTactic (← `(tactic| c0_exec_meta))
+    evalTactic (← `(tactic| c0_step_cleanup))
     let goals ← getGoals
     let _ ← goals.mapIdxM (fun n goal =>
         match n with
         | 0 => goal.setUserName (.mkSimple s!"`{func}`")
-        | 1 => goal.setUserName (.mkSimple "env")
-        | 2 => goal.setUserName (.mkSimple "heap")
+        | 1 => goal.setUserName (.mkSimple s!"result")
+        | 2 => goal.setUserName (.mkSimple "env")
+        | 3 => goal.setUserName (.mkSimple "heap")
         | _ => pure ()
       )
     -- remove the duplicated heap case
@@ -72,48 +60,72 @@ elab "c0_init_proof" f:term : tactic => do
     setGoals prunedGoals
 
 open Qq in
-elab "c0_theorem" n:declId ":" "prove" f:term "in" p:term ":= " " by " tacs:tacticSeq : command => do
+def elab_program_info (f p : TSyntax `term) : CommandElabM Term := do
   let prog_string ← liftTermElabM do
     let prog ← Term.elabTerm p (some q(String))
     unsafe evalExpr (String) (q(String)) prog
   let ⟨prog, ctx⟩ := parse_tc! prog_string
-  -- let (prog, ctx) ← liftTermElabM do
-  --   let τ := Tst.Prog × Context.State
-  --   let prog ← Term.elabTerm p (some q(Tst.Prog × Context.State))
-  --   unsafe evalExpr τ (q(Tst.Prog × Context.State)) prog
-
   let func ← liftTermElabM do
     let func ← Term.elabTerm f (some q(String))
     unsafe evalExpr (String) (q(String)) func
 
-
   match prog.findFuncDef (ctx.symbolCache.get! func) with
   | none => throwError s!"Could not find function {func} in {prog}"
-  | some ⟨Δ, fdef⟩ =>
-    logInfo s!"{fdef.body}"
-    let bodyPst ← liftTermElabM do
+  | some ⟨_, fdef⟩ =>
+    liftTermElabM do
       let pst := (Pst.FDef.ofTst fdef).body
       return ← Lean.PrettyPrinter.delab (Lean.toExpr pst)
-    let cmd ← `(
-      theorem $n : ∃ H S η,
-        ({}; {}; {} |= (.exec_seq ($bodyPst) .nil))
-   ==>* (H; S; η |= (.res 150)) := (by
-        c0_init_proof ($f)
-        skip
-        ($tacs:tacticSeq)
-      )
+
+elab "c0_theorem" n:declId ":" "prove" f:term "in" p:term ":= " " by " tacs:tacticSeq : command => do
+  let bodyPst ← elab_program_info f p
+  let cmd ← `(
+    theorem $n : ∃ H S η result,
+           ({}; {}; {} |= .nop (Cont.consStmtList .nil ($bodyPst)))
+      ==>* (H; S; η |= (.res result)) := (by
+      c0_init_proof ($f)
+      skip
+      ($tacs:tacticSeq)
     )
-    elabCommand cmd
+  )
+  elabCommand cmd
+
+elab "c0_example " ":" "prove" f:term "in" p:term ":= " " by " tacs:tacticSeq : command => do
+  let bodyPst ← elab_program_info f p
+  let cmd ← `(
+    example : ∃ H S η result,
+           ({}; {}; {} |= .nop (Cont.consStmtList .nil ($bodyPst)))
+      ==>* (H; S; η |= (.res result)) := (by
+      c0_init_proof ($f)
+      skip
+      ($tacs:tacticSeq)
+    )
+  )
+  elabCommand cmd
 
 def prog₁ := "
 int main()
 //@ensures \\result == 150;
 {
-  int x = 100 + 5 * 10;
+  int x;
+  int y = 5;
+  x = 100 + y * 10;
   //@assert x == 150;
   return x;
 }"
 
 c0_theorem test : prove "main" in prog₁ := by
-  repeat c0_step
-  done
+  c0_exec_stmt
+  c0_exec_stmt
+  c0_eval_expr
+  c0_exec_stmt
+  c0_exec_stmt
+  c0_eval_expr
+  c0_exec_stmt
+  c0_exec_stmt
+  c0_eval_expr
+  c0_exec_stmt
+  c0_exec_stmt
+  c0_eval_expr
+
+c0_example : prove "main" in prog₁ := by
+  all_goals sorry
