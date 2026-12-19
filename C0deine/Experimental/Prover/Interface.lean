@@ -119,7 +119,8 @@ c0_theorem test : prove "main" in prog₁ := by
   c0_exec_stmt
   c0_eval_expr
   c0_exec_stmt
-  c0_eval_expr -- should stop when goal cleared
+  case assert_annotation => intro k; c0_eval_expr
+  apply Steps.trans (assert_annotation _)
   c0_exec_stmt
   c0_eval_expr
   c0_exec_stmt

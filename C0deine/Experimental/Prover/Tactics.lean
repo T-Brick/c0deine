@@ -6,7 +6,7 @@ import C0deine.Experimental.Prover.SyntaxTree.Dynamics
 
 namespace C0deine.Prover
 
-open Lean Elab Tactic
+open Lean Elab Tactic Qq
 
 macro "c0_step_expr_setup" : tactic =>
   `(tactic| ( apply Pst.Dynamics.Steps.trans
@@ -45,21 +45,27 @@ def split_steps (k : SavedState → TacticM Unit) : TacticM Unit := do
     evalTactic (← `(tactic| c0_step_one_setup))
   k initState
 
+open Pst in
 structure StepExprData where
-  state₀ : Expr
-  state₁ : Expr
-  H₀ : Expr
-  S₀ : Expr
-  η₀ : Expr
-  contVal₀ : Option Expr
+  state₀ : Q(Dynamics.State)
+  state₁ : Q(Dynamics.State)
+  H₀ : Q(Dynamics.Heap)
+  S₀ : Q(List Dynamics.StackFrame)
+  η₀ : Q(Dynamics.Environment)
 
 inductive DynResultExpr
-| val  {stepData : StepExprData} : Expr → Expr → DynResultExpr
-| eval {stepData : StepExprData} : Expr → Expr → DynResultExpr
-| exec {stepData : StepExprData} : Expr → Expr → DynResultExpr
-| exn  {stepData : StepExprData} : Expr → DynResultExpr
-| nop  {stepData : StepExprData} : Expr → DynResultExpr
-| res  {stepData : StepExprData} : Expr → DynResultExpr
+| val  {stepData : StepExprData} {r : Q(Pst.Dynamics.Cont.Res)}
+    : Q(Pst.Dynamics.Value) → Q(Pst.Dynamics.Cont $r) → DynResultExpr
+| eval {stepData : StepExprData} {r : Q(Pst.Dynamics.Cont.Res)}
+    : Q(Pst.Expr) → Q(Pst.Dynamics.Cont $r) → DynResultExpr
+| exec {stepData : StepExprData} {r : Q(Pst.Dynamics.Cont.Res)}
+    : Q(Pst.Stmt) → Q(Pst.Dynamics.Cont $r) → DynResultExpr
+| exn {stepData : StepExprData}
+    : Q(Pst.Dynamics.Exception) → DynResultExpr
+| nop {stepData : StepExprData} {r : Q(Pst.Dynamics.Cont.Res)}
+    : Q(Pst.Dynamics.Cont $r) → DynResultExpr
+| res {stepData : StepExprData}
+    : Q(_root_.Int32) → DynResultExpr
 
 def dyn_result : TacticM DynResultExpr := do
   let target ← getMainTarget
@@ -68,18 +74,18 @@ def dyn_result : TacticM DynResultExpr := do
   let some ⟨H₀, S₀, η₀, r⟩ := state₀.app4? ``Pst.Dynamics.State.mk
     | throwError "Not State.mk"
   let stepData : StepExprData :=
-    { state₀, state₁, H₀, S₀, η₀, contVal₀ := .none }
+    { state₀, state₁, H₀, S₀, η₀ }
   match r.getAppFnArgs with
   | ⟨``Pst.Dynamics.DynResult.val, #[cv, v, k]⟩ =>
-    return .val (stepData := { stepData with contVal₀ := .some cv }) v k
+    return .val (stepData := stepData) (r := cv) v k
   | ⟨``Pst.Dynamics.DynResult.eval, #[cv, e, k]⟩ =>
-    return .eval (stepData := { stepData with contVal₀ := .some cv }) e k
+    return .eval (stepData := stepData) (r := cv) e k
   | ⟨``Pst.Dynamics.DynResult.exec, #[cv, s, k]⟩ =>
-    return .exec (stepData := { stepData with contVal₀ := .some cv }) s k
+    return .exec (stepData := stepData) (r := cv) s k
   | ⟨``Pst.Dynamics.DynResult.exn, #[e]⟩ =>
     return .exn (stepData := stepData) e
   | ⟨``Pst.Dynamics.DynResult.nop, #[cv, k]⟩ =>
-    return .nop (stepData := { stepData with contVal₀ := .some cv }) k
+    return .nop (stepData := stepData) (r := cv) k
   | ⟨``Pst.Dynamics.DynResult.res, #[v]⟩ =>
     return .res (stepData := stepData) v
   | _ => throwError "Could not determine DynResult kind"
@@ -100,19 +106,20 @@ def get_constructor (e : Expr) : TacticM Name := do
   let ⟨name, _⟩ := e.getAppFnArgs
   return name.componentsRev[0]!
 
-def texpr_to_expr (texpr : Expr) : TacticM Expr := do
-  match texpr.getAppFnArgs with
-  | ⟨``Typ.Typed.mk, #[_, _, e]⟩ => return e
-  | _ => throwError "Not a typed expr!"
+
+def texpr_to_expr (texpr :  Q(Typ.Typed Pst.Expr)) : TacticM Q(Pst.Expr) :=
+  match texpr with
+  | ~q(Typ.Typed.mk _ $e) => return e
 
 elab "c0_step_expr_core" : tactic =>
   withMainContext do
     split_steps fun _ => do
     match ← dyn_result with
-    | .val v k =>
-      match ← get_constructor k with
-      | `binop_int₂ => std_expr; evalTactic (← `(tactic| constructor))
-      | `binop_eq₂ => std_expr; evalTactic (← `(tactic| constructor))
+    | .val (r:=r) v k =>
+      match r, k with
+      | ~q(.val), ~q(.binop_int₂ _ _ _)
+      | ~q(.val), ~q(.binop_eq₂ _ _ _) =>
+        std_expr; evalTactic (← `(tactic| constructor))
       | _ => std_expr
     | .eval e k => std_expr
     | .exec s k => throwError "Stepping expr does not support exec"
@@ -124,22 +131,22 @@ elab "c0_step_stmt_core" : tactic =>
   withMainContext do
     split_steps fun _ => do
     match ← dyn_result with
-    | .val v k =>
-      match ← get_constructor k with
-      | `assn_var => std_stmt
-      | `ret => evalTactic (← `(tactic| apply Pst.Dynamics.Step.ret))
-      | `anno_assert => std_stmt -- TODO
+    | .val (r:=r) v k =>
+      match r, k with
+      | ~q(.val), ~q(.assn_var _ _) => std_stmt
+      | ~q(.val), ~q(.return) =>
+        evalTactic (← `(tactic| apply Pst.Dynamics.Step.ret))
       | _ => std_stmt
     | .eval e k => throwError "Stepping stmt does not support eval"
     | .exec s k =>
-      match s.getAppFnArgs with
-      | ⟨``Pst.Stmt.anno, _⟩ =>
-        throwError "Stepping stmt does not support annos"
+      match s with
+      | ~q(.anno _) => throwError "Stepping stmt does not support annos"
       | _ => std_stmt
     | .exn e => throwError "TODO: implement exn"
     | .nop k => std_nop
     | .res i => throwError "TODO: implement res"
 
+open Qq in
 elab "c0_step_meta" : tactic =>
   withMainContext do
     split_steps fun initState => do
@@ -150,35 +157,24 @@ elab "c0_step_meta" : tactic =>
       | _ => throwError "Stepping meta does not support non-rets"
     | .eval e k => throwError "Stepping meta does not support eval"
     | .exec (stepData := stepData) s k =>
-      match s.getAppFnArgs with
-      | ⟨``Pst.Stmt.anno, #[a]⟩ =>
-        match a.getAppFnArgs with
-        | ⟨``Pst.Anno.assert, #[te]⟩ =>
-          std_stmt -- step past the annotation, then add the goal
-          let e ← texpr_to_expr te
-          let { H₀, S₀, η₀, .. } := stepData
-          let state₀' ←
-            Meta.mkAppM ``Pst.Dynamics.State.mk #[H₀, S₀, η₀,
-              ← Meta.mkAppM ``Pst.Dynamics.DynResult.eval #[e,
-                ← Term.mkConst ``Pst.Dynamics.Cont.nil
-              ]
-            ]
-          let true_value : Expr ← Term.mkConst ``Pst.Dynamics.Value.true
-          let state₁' ←
-            Meta.mkAppM ``Pst.Dynamics.State.mk #[H₀, S₀, η₀,
-              ← Meta.mkAppM ``Pst.Dynamics.DynResult.val #[true_value,
-                ← Term.mkConst ``Pst.Dynamics.Cont.nil
-              ]
-            ]
-          let newProp ← Meta.mkAppM ``Pst.Dynamics.Steps #[state₀', state₁']
-          let newGoalMVar ←
-            Meta.mkFreshExprSyntheticOpaqueMVar newProp
-              (tag := `assert_annotation)
-          let goal ← getMainGoal
-          let mvarIdAssert ← goal.assert `assert_annotation newProp newGoalMVar
-          let (_, mvarIdUpdated) ← mvarIdAssert.intro1P
-          replaceMainGoal [newGoalMVar.mvarId!, mvarIdUpdated]
-        | _ => throwError "TODO: annotation not imeplemented"
+      match s with
+      | ~q(.anno (.assert $te)) =>
+        std_stmt -- step past the annotation, then add the goal
+        let e ← texpr_to_expr te
+        let { H₀, S₀, η₀, .. } := stepData
+        let steps : Q(Prop) := q(∀ k : Pst.Dynamics.Cont .val,
+          Pst.Dynamics.Steps
+            (Pst.Dynamics.State.mk $H₀ $S₀ $η₀ (Pst.Dynamics.DynResult.eval $e k))
+            (Pst.Dynamics.State.mk $H₀ $S₀ $η₀ (Pst.Dynamics.DynResult.val .true k))
+        )
+        let newGoalMVar ←
+          Meta.mkFreshExprSyntheticOpaqueMVar steps
+            (tag := `assert_annotation)
+        let goal ← getMainGoal
+        let mvarIdAssert ← goal.assert `assert_annotation steps newGoalMVar
+        let (_, mvarIdUpdated) ← mvarIdAssert.intro1P
+        replaceMainGoal [newGoalMVar.mvarId!, mvarIdUpdated]
+      | ~q(.anno _) => throwError "TODO: annotation not imeplemented"
       | _ => throwError "Stepping meta does not support general exec"
     | .exn e => throwError "TODO: implement exn"
     | .nop k => std_nop
