@@ -115,17 +115,14 @@ int main()
 
 c0_theorem test : prove "main" in prog₁ := by
   c0_exec_stmt
+  c0_eval_expr
   c0_exec_stmt
   c0_eval_expr
   c0_exec_stmt
+  c0_eval_expr -- should stop when goal cleared
   c0_exec_stmt
   c0_eval_expr
   c0_exec_stmt
-  c0_exec_stmt
-  c0_eval_expr
-  c0_exec_stmt
-  c0_exec_stmt
-  c0_eval_expr
 
 c0_example : prove "main" in prog₁ := by
   all_goals sorry

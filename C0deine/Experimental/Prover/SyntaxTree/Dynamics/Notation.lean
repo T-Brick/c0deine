@@ -158,10 +158,10 @@ macro_rules
 | `(c0_cont% _ = $e:c0_expr; $k)   => `(Cont.assn₁ >>c0_expr| $e << (c0_cont% $k))
 | `(c0_cont% $x:c0_symbol = _; $k) => `(Cont.assn_var (c0_symbol% $x) (c0_cont% $k))
 
-| `(c0_cont% return _)      => `(Cont.return)
-| `(c0_cont% assert(_); $k) => `(Cont.assert (c0_cont% $k))
-| `(c0_cont% error(_); $k)  => `(Cont.error (c0_cont% $k))
-| `(c0_cont% discard; $k)   => `(Cont.discard (c0_cont% $k))
+| `(c0_cont% return _)          => `(Cont.return)
+| `(c0_cont% assert(_); $k)     => `(Cont.assert (c0_cont% $k))
+| `(c0_cont% error(_); $k)      => `(Cont.error (c0_cont% $k))
+| `(c0_cont% discard; $k)       => `(Cont.discard (c0_cont% $k))
 
 macro_rules
 | `(c0_dynres% $v:c0_value ◁ $k)      => `(DynResult.val (c0_value% $v) (c0_cont% $k))
