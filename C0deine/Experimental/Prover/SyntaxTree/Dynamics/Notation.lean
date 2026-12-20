@@ -13,6 +13,7 @@ scoped notation:50 s₁:51 " ==>*  " s₂:51 => Steps s₁ s₂
 open C0deine.Pst.Notation
 
 declare_syntax_cat c0_value
+scoped syntax term : c0_value
 scoped syntax num : c0_value
 scoped syntax Lean.Parser.charLit : c0_value
 scoped syntax str : c0_value
@@ -26,8 +27,15 @@ scoped syntax "nothing" : c0_value
 -- todo arr
 syntax "c0_value% " c0_value  : term
 
+declare_syntax_cat c0_binding
+declare_syntax_cat c0_environment
+scoped syntax c0_symbol " ↦ " c0_value : c0_binding
+scoped syntax sepBy(c0_binding, "; ") : c0_environment
+scoped syntax "c0_environment[" c0_environment "]" : term
+
 declare_syntax_cat c0_cont
 scoped syntax "(" c0_cont ")" : c0_cont
+scoped syntax term : c0_cont
 scoped syntax "·" : c0_cont
 scoped syntax:20 "~ " "_" ";\n" c0_cont : c0_cont
 scoped syntax:20 "- " "_" ";\n" c0_cont : c0_cont
@@ -86,12 +94,13 @@ scoped syntax:30 "\\result" " = " c0_value:31 : c0_dyn_result
 scoped syntax "c0_dynres% " c0_dyn_result : term
 
 declare_syntax_cat c0_state
+scoped syntax:50 term:51 " ; " term:51 " ; " "[" c0_environment:51 "]" " |= " c0_dyn_result : term
+scoped syntax:50 term:51 " ; " term:51 " ; " "[" c0_environment:51 "]" " |= " term : term
 scoped syntax:50 term:51 " ; " term:51 " ; " term:51 " |= " c0_dyn_result : term
 scoped syntax:50 term:51 " ; " term:51 " ; " term:51 " |= " term : term
--- scoped notation:50 H:51 " ; " S:51 " ; " η:51 " |= " r:51 =>
-  -- State.mk H S η r
 
 macro_rules
+| `(c0_value% $t:term)      => `($t)
 | `(c0_value% $n:num)       => `(Value.num $n)
 | `(c0_value% $c:char)      => `(Value.char $c)
 | `(c0_value% $s:str)       => `(Value.str $s)
@@ -101,11 +110,17 @@ macro_rules
 | `(c0_value% nothing)      => `(Value.nothing)
 
 macro_rules
-| `(c0_cont% ($k))    => `(c0_cont% $k)
-| `(c0_cont% ·)       => `(Cont.nil)
-| `(c0_cont% - _; $k) => `(Cont.unop_int  UnOp.Int.neg  (c0_cont% $k))
-| `(c0_cont% ~ _; $k) => `(Cont.unop_int  UnOp.Int.not  (c0_cont% $k))
-| `(c0_cont% ! _; $k) => `(Cont.unop_bool UnOp.Bool.neg (c0_cont% $k))
+| `(c0_environment[ ]) => `(Environment.empty)
+| `(c0_environment[ $x:c0_symbol ↦ $v:c0_value; $bs;* ]) =>
+  `(Environment.update (c0_environment[ $bs:c0_binding;* ]) (c0_symbol% $x) (c0_value% $v))
+
+macro_rules
+| `(c0_cont% ($k:c0_cont)) => `(c0_cont% $k)
+| `(c0_cont% $t:term)      => `($t)
+| `(c0_cont% ·)            => `(Cont.nil)
+| `(c0_cont% - _; $k)      => `(Cont.unop_int  UnOp.Int.neg  (c0_cont% $k))
+| `(c0_cont% ~ _; $k)      => `(Cont.unop_int  UnOp.Int.not  (c0_cont% $k))
+| `(c0_cont% ! _; $k)      => `(Cont.unop_bool UnOp.Bool.neg (c0_cont% $k))
 
 | `(c0_cont% _ +  $r:c0_expr; $k) => `(Cont.binop_int₁ .plus  >>c0_expr| $r << (c0_cont% $k))
 | `(c0_cont% _ -  $r:c0_expr; $k) => `(Cont.binop_int₁ .minus >>c0_expr| $r << (c0_cont% $k))
@@ -205,6 +220,22 @@ def unexpandExprNull : Lean.PrettyPrinter.Unexpander
 | `($_) => `(c0_value% nothing)
 
 /-
+  Environment unexpanders
+-/
+@[app_unexpander Environment.empty]
+def unexpandEnvironmentEmpty : Lean.PrettyPrinter.Unexpander
+| `($_) => `(c0_environment[ ])
+
+@[app_unexpander Environment.update]
+def unexpandEnvironmentUpdate : Lean.PrettyPrinter.Unexpander
+| `($_ $η $x $v) =>
+  match η, x, v with
+  | `(c0_environment[ $η:c0_binding;* ]), `(c0_symbol% $x), `(c0_value% $v) =>
+    `(c0_environment[ $x:c0_symbol ↦ $v ; $η:c0_binding;* ])
+  | _, _, _ => throw ()
+| _ => throw ()
+
+/-
   Cont unexpanders
 -/
 
@@ -214,131 +245,166 @@ def unexpandContNil : Lean.PrettyPrinter.Unexpander
 
 @[app_unexpander Cont.unop_int]
 def unexpandContUnOpInt : Lean.PrettyPrinter.Unexpander
-| `($_ $op (c0_cont% $k)) =>
-  match op.raw.getId with
-  | `Tst.UnOp.Int.not => `(c0_cont% ~ _; $k)
-  | `Tst.UnOp.Int.neg => `(c0_cont% - _; $k)
+| `($_ $op $k) =>
+  match k with
+  | `(c0_cont% $k) =>
+    match op.raw.getId with
+    | `Tst.UnOp.Int.not => `(c0_cont% ~ _; $k)
+    | `Tst.UnOp.Int.neg => `(c0_cont% - _; $k)
+    | _ => throw ()
   | _ => throw ()
 | _ => throw ()
 
 @[app_unexpander Cont.unop_bool]
 def unexpandContUnOpBool : Lean.PrettyPrinter.Unexpander
-| `($_ $op (c0_cont% $k)) =>
-  match op.raw.getId with
-  | `Tst.UnOp.Bool.neg => `(c0_cont% ! _; $k)
+| `($_ $op $k) =>
+  match k with
+  | `(c0_cont% $k) =>
+    match op.raw.getId with
+    | `Tst.UnOp.Bool.neg => `(c0_cont% ! _; $k)
+    | _ => throw ()
   | _ => throw ()
 | _ => throw ()
 
 @[app_unexpander Cont.binop_int₁]
 def unexpandContBinOpInt₁ : Lean.PrettyPrinter.Unexpander
-| `($_ $op >>c0_expr| $r << (c0_cont% $k)) =>
-  match op.raw.getId with
-  | `Tst.BinOp.Int.plus   => `(c0_cont% _ +  $r:c0_expr; $k)
-  | `Tst.BinOp.Int.minus  => `(c0_cont% _ -  $r:c0_expr; $k)
-  | `Tst.BinOp.Int.times  => `(c0_cont% _ *  $r:c0_expr; $k)
-  | `Tst.BinOp.Int.div    => `(c0_cont% _ /  $r:c0_expr; $k)
-  | `Tst.BinOp.Int.mod    => `(c0_cont% _ %  $r:c0_expr; $k)
-  | `Tst.BinOp.Int.and    => `(c0_cont% _ &  $r:c0_expr; $k)
-  | `Tst.BinOp.Int.or     => `(c0_cont% _ |  $r:c0_expr; $k)
-  | `Tst.BinOp.Int.xor    => `(c0_cont% _ ^  $r:c0_expr; $k)
-  | `Tst.BinOp.Int.lsh    => `(c0_cont% _ << $r:c0_expr; $k)
-  | `Tst.BinOp.Int.rsh    => `(c0_cont% _ >> $r:c0_expr; $k)
+| `($_ $op >>c0_expr| $r << $k) =>
+  match k with
+  | `(c0_cont% $k) =>
+    match op.raw.getId with
+    | `Tst.BinOp.Int.plus   => `(c0_cont% _ +  $r:c0_expr; $k)
+    | `Tst.BinOp.Int.minus  => `(c0_cont% _ -  $r:c0_expr; $k)
+    | `Tst.BinOp.Int.times  => `(c0_cont% _ *  $r:c0_expr; $k)
+    | `Tst.BinOp.Int.div    => `(c0_cont% _ /  $r:c0_expr; $k)
+    | `Tst.BinOp.Int.mod    => `(c0_cont% _ %  $r:c0_expr; $k)
+    | `Tst.BinOp.Int.and    => `(c0_cont% _ &  $r:c0_expr; $k)
+    | `Tst.BinOp.Int.or     => `(c0_cont% _ |  $r:c0_expr; $k)
+    | `Tst.BinOp.Int.xor    => `(c0_cont% _ ^  $r:c0_expr; $k)
+    | `Tst.BinOp.Int.lsh    => `(c0_cont% _ << $r:c0_expr; $k)
+    | `Tst.BinOp.Int.rsh    => `(c0_cont% _ >> $r:c0_expr; $k)
+    | _ => throw ()
   | _ => throw ()
 | _ => throw ()
 
 @[app_unexpander Cont.binop_eq₁]
 def unexpandContBinOpEq₁ : Lean.PrettyPrinter.Unexpander
-| `($_ $op >>c0_expr| $r << (c0_cont% $k)) =>
-  match op.raw.getId with
-  | `Comparator.equal     => `(c0_cont% _ == $r; $k)
-  | `Comparator.not_equal => `(c0_cont% _ != $r; $k)
+| `($_ $op >>c0_expr| $r << $k) =>
+  match k with
+  | `(c0_cont% $k) =>
+    match op.raw.getId with
+    | `Comparator.equal     => `(c0_cont% _ == $r; $k)
+    | `Comparator.not_equal => `(c0_cont% _ != $r; $k)
+    | _ => throw ()
   | _ => throw ()
 | _ => throw ()
 
 @[app_unexpander Cont.binop_rel_int₁]
 def unexpandContBinOpRelInt₁ : Lean.PrettyPrinter.Unexpander
-| `($_ $op >>c0_expr| $r << (c0_cont% $k)) =>
-  match op.raw.getId with
-  | `Comparator.less          => `(c0_cont% _  <ᵢ  $r; $k)
-  | `Comparator.less_equal    => `(c0_cont% _  <=ᵢ $r; $k)
-  | `Comparator.greater       => `(c0_cont% _  >ᵢ  $r; $k)
-  | `Comparator.greater_equal => `(c0_cont% _  >=ᵢ $r; $k)
+| `($_ $op >>c0_expr| $r << $k) =>
+  match k with
+  | `(c0_cont% $k) =>
+    match op.raw.getId with
+    | `Comparator.less          => `(c0_cont% _  <ᵢ  $r; $k)
+    | `Comparator.less_equal    => `(c0_cont% _  <=ᵢ $r; $k)
+    | `Comparator.greater       => `(c0_cont% _  >ᵢ  $r; $k)
+    | `Comparator.greater_equal => `(c0_cont% _  >=ᵢ $r; $k)
+    | _ => throw ()
   | _ => throw ()
 | _ => throw ()
 
 @[app_unexpander Cont.binop_rel_char₁]
 def unexpandContBinOpRelChar₁ : Lean.PrettyPrinter.Unexpander
-| `($_ $op >>c0_expr| $r << (c0_cont% $k)) =>
-  match op.raw.getId with
-  | `Comparator.less          => `(c0_cont% _  <  $r; $k)
-  | `Comparator.less_equal    => `(c0_cont% _  <= $r; $k)
-  | `Comparator.greater       => `(c0_cont% _  >  $r; $k)
-  | `Comparator.greater_equal => `(c0_cont% _  >= $r; $k)
+| `($_ $op >>c0_expr| $r << $k) =>
+  match k with
+  | `(c0_cont% $k) =>
+    match op.raw.getId with
+    | `Comparator.less          => `(c0_cont% _  <  $r; $k)
+    | `Comparator.less_equal    => `(c0_cont% _  <= $r; $k)
+    | `Comparator.greater       => `(c0_cont% _  >  $r; $k)
+    | `Comparator.greater_equal => `(c0_cont% _  >= $r; $k)
+    | _ => throw ()
   | _ => throw ()
 | _ => throw ()
 
 @[app_unexpander Cont.binop_int₂]
 def unexpandContBinOpInt₂ : Lean.PrettyPrinter.Unexpander
-| `($_ (c0_value% $l) $op (c0_cont% $k)) =>
-  match op.raw.getId with
-  | `Tst.BinOp.Int.plus   => `(c0_cont% $l:c0_value +  _; $k)
-  | `Tst.BinOp.Int.minus  => `(c0_cont% $l:c0_value -  _; $k)
-  | `Tst.BinOp.Int.times  => `(c0_cont% $l:c0_value *  _; $k)
-  | `Tst.BinOp.Int.div    => `(c0_cont% $l:c0_value /  _; $k)
-  | `Tst.BinOp.Int.mod    => `(c0_cont% $l:c0_value %  _; $k)
-  | `Tst.BinOp.Int.and    => `(c0_cont% $l:c0_value &  _; $k)
-  | `Tst.BinOp.Int.or     => `(c0_cont% $l:c0_value |  _; $k)
-  | `Tst.BinOp.Int.xor    => `(c0_cont% $l:c0_value ^  _; $k)
-  | `Tst.BinOp.Int.lsh    => `(c0_cont% $l:c0_value << _; $k)
-  | `Tst.BinOp.Int.rsh    => `(c0_cont% $l:c0_value >> _; $k)
-  | _ => throw ()
+| `($_ $l $op $k) =>
+  match l, k with
+  | `(c0_value% $l), `(c0_cont% $k) =>
+    match op.raw.getId with
+    | `Tst.BinOp.Int.plus   => `(c0_cont% $l:c0_value +  _; $k)
+    | `Tst.BinOp.Int.minus  => `(c0_cont% $l:c0_value -  _; $k)
+    | `Tst.BinOp.Int.times  => `(c0_cont% $l:c0_value *  _; $k)
+    | `Tst.BinOp.Int.div    => `(c0_cont% $l:c0_value /  _; $k)
+    | `Tst.BinOp.Int.mod    => `(c0_cont% $l:c0_value %  _; $k)
+    | `Tst.BinOp.Int.and    => `(c0_cont% $l:c0_value &  _; $k)
+    | `Tst.BinOp.Int.or     => `(c0_cont% $l:c0_value |  _; $k)
+    | `Tst.BinOp.Int.xor    => `(c0_cont% $l:c0_value ^  _; $k)
+    | `Tst.BinOp.Int.lsh    => `(c0_cont% $l:c0_value << _; $k)
+    | `Tst.BinOp.Int.rsh    => `(c0_cont% $l:c0_value >> _; $k)
+    | _ => throw ()
+  | _, _ => throw ()
 | _ => throw ()
 
 @[app_unexpander Cont.binop_eq₂]
 def unexpandContBinOpEq₂ : Lean.PrettyPrinter.Unexpander
-| `($_ (c0_value% $l) $op (c0_cont% $k)) =>
-  match op.raw.getId with
-  | `Comparator.equal     => `(c0_cont% $l:c0_value == _; $k)
-  | `Comparator.not_equal => `(c0_cont% $l:c0_value != _; $k)
-  | _ => throw ()
+| `($_ $l $op $k) =>
+  match l, k with
+  | `(c0_value% $l), `(c0_cont% $k) =>
+    match op.raw.getId with
+    | `Comparator.equal     => `(c0_cont% $l:c0_value == _; $k)
+    | `Comparator.not_equal => `(c0_cont% $l:c0_value != _; $k)
+    | _ => throw ()
+  | _, _ => throw ()
 | _ => throw ()
 
 @[app_unexpander Cont.binop_rel_int₂]
 def unexpandContBinOpRelInt₂ : Lean.PrettyPrinter.Unexpander
-| `($_ (c0_value% $l) $op (c0_cont% $k)) =>
-  match op.raw.getId with
-  | `Comparator.less          => `(c0_cont% $l:c0_value  <ᵢ  _; $k)
-  | `Comparator.less_equal    => `(c0_cont% $l:c0_value  <=ᵢ _; $k)
-  | `Comparator.greater       => `(c0_cont% $l:c0_value  >ᵢ  _; $k)
-  | `Comparator.greater_equal => `(c0_cont% $l:c0_value  >=ᵢ _; $k)
-  | _ => throw ()
+| `($_ $l $op $k) =>
+  match l, k with
+  | `(c0_value% $l), `(c0_cont% $k) =>
+    match op.raw.getId with
+    | `Comparator.less          => `(c0_cont% $l:c0_value  <ᵢ  _; $k)
+    | `Comparator.less_equal    => `(c0_cont% $l:c0_value  <=ᵢ _; $k)
+    | `Comparator.greater       => `(c0_cont% $l:c0_value  >ᵢ  _; $k)
+    | `Comparator.greater_equal => `(c0_cont% $l:c0_value  >=ᵢ _; $k)
+    | _ => throw ()
+  | _, _ => throw ()
 | _ => throw ()
 
 @[app_unexpander Cont.binop_rel_char₂]
 def unexpandContBinOpRelChar₂ : Lean.PrettyPrinter.Unexpander
-| `($_ (c0_value% $l) $op (c0_cont% $k)) =>
-  match op.raw.getId with
-  | `Comparator.less          => `(c0_cont% $l:c0_value  <  _; $k)
-  | `Comparator.less_equal    => `(c0_cont% $l:c0_value  <= _; $k)
-  | `Comparator.greater       => `(c0_cont% $l:c0_value  >  _; $k)
-  | `Comparator.greater_equal => `(c0_cont% $l:c0_value  >= _; $k)
-  | _ => throw ()
+| `($_ $l $op $k) =>
+  match l, k with
+  | `(c0_value% $l), `(c0_cont% $k) =>
+    match op.raw.getId with
+    | `Comparator.less          => `(c0_cont% $l:c0_value  <  _; $k)
+    | `Comparator.less_equal    => `(c0_cont% $l:c0_value  <= _; $k)
+    | `Comparator.greater       => `(c0_cont% $l:c0_value  >  _; $k)
+    | `Comparator.greater_equal => `(c0_cont% $l:c0_value  >= _; $k)
+    | _ => throw ()
+  | _, _ => throw ()
 | _ => throw ()
 
 @[app_unexpander Cont.and]
 def unexpandContAnd : Lean.PrettyPrinter.Unexpander
-| `($_ >>c0_expr| $e << (c0_cont% $k)) => `(c0_cont% _ && $e; $k)
+| `($_ >>c0_expr| $e << $k) =>
+  match k with
+  | `(c0_cont% $k) => `(c0_cont% _ && $e; $k)
+  | _ => throw ()
 | _ => throw ()
 
 @[app_unexpander Cont.or]
 def unexpandContOr : Lean.PrettyPrinter.Unexpander
-| `($_ >>c0_expr| $e << (c0_cont% $k)) => `(c0_cont% _ || $e; $k)
+| `($_ >>c0_expr| $e << $k) =>
+  match k with
+  | `(c0_cont% $k) => `(c0_cont% _ || $e; $k)
+  | _ => throw ()
 | _ => throw ()
 
 @[app_unexpander Cont.stmt]
 def unexpandContStmt : Lean.PrettyPrinter.Unexpander
 | `($_ >>c0_stmt| $s << $k) =>
-  -- todo why does it not work without this match???
   match k with
   | `(c0_cont% $k) => `(c0_cont% $s:c0_stmt; $k)
   | _ => throw ()
@@ -346,13 +412,15 @@ def unexpandContStmt : Lean.PrettyPrinter.Unexpander
 
 @[app_unexpander Cont.assn₁]
 def unexpandContAssn₁ : Lean.PrettyPrinter.Unexpander
-| `($_ >>c0_expr| $e << (c0_cont% $k)) => `(c0_cont% _ = $e; $k)
+| `($_ >>c0_expr| $e << $k) =>
+  match k with
+  | `(c0_cont% $k) => `(c0_cont% _ = $e; $k)
+  | _ => throw ()
 | _ => throw ()
 
 @[app_unexpander Cont.assn_var]
 def unexpandContAssnVar : Lean.PrettyPrinter.Unexpander
 | `($_ $x $k) =>
-  -- todo why does it not work without this match???
   match x, k with
   | `(c0_symbol% $x), `(c0_cont% $k) => `(c0_cont% $x:c0_symbol = _; $k)
   | _, _ => throw ()
@@ -392,44 +460,43 @@ def unexpandContDiscard : Lean.PrettyPrinter.Unexpander
 @[app_unexpander DynResult.val]
 def unexpandDynResultVal : Lean.PrettyPrinter.Unexpander
 | `($_ $v $k) =>
-  -- todo why does it not work without this match???
   match v, k with
   | `(c0_value% $v), `(c0_cont% $k) => `(c0_dynres% $v:c0_value ◁ $k)
+  | `(c0_value% $v), _ => `(c0_dynres% $v:c0_value ◁ ($k:term))
   | _, _ => throw ()
 | _ => throw ()
 
 @[app_unexpander DynResult.eval]
 def unexpandDynResultEval : Lean.PrettyPrinter.Unexpander
 | `($_ >>c0_expr| $e << $k) =>
-  -- todo why does it not work without this match???
   match k with
   | `(c0_cont% $k) => `(c0_dynres% $e:c0_expr ▷ $k)
-  | _ => throw ()
+  | _ => `(c0_dynres% $e:c0_expr ▷ $k:term)
 | _ => throw ()
 
 @[app_unexpander DynResult.exec]
 def unexpandDynResultExec : Lean.PrettyPrinter.Unexpander
 | `($_ >>c0_stmt| $s << $k) =>
-  -- todo why does it not work without this match???
   match k with
   | `(c0_cont% $k) => `(c0_dynres% $s:c0_stmt ▶ $k)
-  | _ => throw ()
+  | _ => `(c0_dynres% $s:c0_stmt ▶ $k:term)
 | _ => throw ()
 
 @[app_unexpander DynResult.res]
 def unexpandDynResultRes : Lean.PrettyPrinter.Unexpander
 | `($_ $v) =>
-  -- todo why does it not work without this match???
   match v with
   | `(c0_value% $v) => `(c0_dynres% \result = $v)
-  | _ => throw ()
+  | _ => `(c0_dynres% \result = $v:term)
 | _ => throw ()
 
 @[app_unexpander State.mk]
 def unexpandStateMk : Lean.PrettyPrinter.Unexpander
-| `($_ $H $S $η (c0_dynres% $r)) => `($H; $S; $η |= $r:c0_dyn_result)
 | `($_ $H $S $η $r) =>
-  match r with
-  | `(c0_dynres% $r) => `($H; $S; $η |= $r:c0_dyn_result)
-  | _ => `($H; $S; $η |= $r:term)
+  match η, r with
+  | `(c0_environment[$η]), `(c0_dynres% $r) =>
+    `($H; $S; [ $η:c0_environment ] |= $r:c0_dyn_result)
+  | _, `(c0_dynres% $r) => `($H; $S; $η |= $r:c0_dyn_result)
+  | `(c0_environment[$η]), _ => `($H; $S; [ $η:c0_environment ] |= $r:term)
+  | _, _ => `($H; $S; $η |= $r:term)
 | _ => throw ()

@@ -28,8 +28,11 @@ theorem reduce_typed_expr_data (τ : Typ) (e : Pst.Expr) : (Typ.Typed.mk τ e).d
 
 open Pst Dynamics in
 macro "c0_step_cleanup" : tactic => `(tactic| (
-    try simp [reduce_typed_expr_data, Cont.consStmtList, Environment.find!, Environment.update, Function.update]
+    try simp only [reduce_typed_expr_data, Cont.consStmtList]
     try norm_num
+    try conv =>
+      pattern Environment.find! _ _
+      simp [Environment.find!, Environment.update, Function.update]
   ))
 
 /- Either closes the proof or splits the ==>* into ==> and ==>* -/
@@ -112,6 +115,15 @@ def texpr_to_expr (texpr :  Q(Typ.Typed Pst.Expr)) : TacticM Q(Pst.Expr) :=
   match texpr with
   | ~q(Typ.Typed.mk _ $e) => return e
 
+def assignment_cleanup (x : Q(Symbol)) : TacticM Unit := do
+  let stx : Term ← PrettyPrinter.delab x
+  evalTactic (← `(tactic|
+    repeat (rw [Pst.Dynamics.Environment.update_comm (b := $stx) (by decide)])
+  ))
+  evalTactic (← `(tactic|
+    try rw [Pst.Dynamics.Environment.update_idem (a := $stx)]
+  ))
+
 elab "c0_step_expr_core" : tactic =>
   withMainContext do
     split_steps fun _ => do
@@ -140,7 +152,9 @@ elab "c0_step_stmt_core" : tactic =>
     match ← dyn_result with
     | .val (r:=r) v k =>
       match r, k with
-      | ~q(.val), ~q(.assn_var _ _) => std_stmt
+      | ~q(.val), ~q(.assn_var $x _) =>
+        std_stmt
+        assignment_cleanup x
       | ~q(.val), ~q(.return) =>
         evalTactic (← `(tactic| apply Pst.Dynamics.Step.ret))
       | _ => std_stmt

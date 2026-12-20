@@ -169,7 +169,15 @@ def ofLists (params : List (Typ.Typed Symbol))
   List.zip params vargs
   |>.foldl (fun η (p, v) => η.update p.data v) Environment.empty
 
-instance : EmptyCollection Environment := ⟨empty⟩
+theorem update_comm {a b : Symbol} (h : a ≠ b) (v w : Value) (η : Environment)
+    : update (update η a v) b w = update (update η b w) a v := by
+  simp only [update]
+  exact Function.update_comm h v w η
+
+theorem update_idem (a : Symbol) (v w : Value) (η : Environment)
+    : update (update η a v) a w = update η a w := by
+  simp only [update]
+  exact Function.update_idem (a := a) v w η
 
 end Environment
 

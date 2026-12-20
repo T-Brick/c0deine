@@ -80,7 +80,7 @@ elab "c0_theorem" n:declId ":" "prove" f:term "in" p:term ":= " " by " tacs:tact
   let bodyPst ← elab_program_info f p
   let cmd ← `(
     theorem $n : ∃ H S η result,
-           ({}; {}; {} |= .nop (Cont.consStmtList .nil ($bodyPst)))
+           ({}; {}; c0_environment[] |= .nop (Cont.consStmtList .nil ($bodyPst)))
       ==>* (H; S; η |= (.res result)) := (by
       c0_init_proof ($f)
       skip
@@ -108,7 +108,8 @@ int main()
 {
   int x;
   int y = 5;
-  x = 100 + y * 10;
+  int z = 10;
+  x = 100 + y * z;
   //@assert x == 150;
   return x;
 }"
@@ -117,15 +118,9 @@ c0_theorem test : prove "main" in prog₁ := by
   c0_exec_stmt
   c0_eval_expr
   c0_exec_stmt
-  c0_step_expr
-  c0_step_expr
-  c0_step_expr
-  c0_step_expr
-  c0_step_expr
-  c0_step_expr
-  c0_step_expr
-  c0_step_expr
-  c0_step_expr
+  c0_eval_expr
+  c0_exec_stmt
+  c0_eval_expr
   c0_exec_stmt
   case assert_annotation => c0_eval_expr
   c0_exec_stmt
