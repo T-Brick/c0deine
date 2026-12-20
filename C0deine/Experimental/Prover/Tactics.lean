@@ -179,8 +179,12 @@ elab "c0_step_meta" : tactic =>
             (tag := `assert_annotation)
         let goal ← getMainGoal
         let mvarIdAssert ← goal.assert `assert_annotation steps newGoalMVar
-        let (_, mvarIdUpdated) ← mvarIdAssert.intro1P
-        replaceMainGoal [newGoalMVar.mvarId!, mvarIdUpdated]
+        let (fvarId, updatedMainGoal) ← mvarIdAssert.intro1P
+        replaceMainGoal [updatedMainGoal]
+        evalTactic (← `(tactic| apply Pst.Dynamics.Steps.trans))
+        let subgoals ← (← getMainGoal).apply (Expr.fvar fvarId)
+        replaceMainGoal (newGoalMVar.mvarId! :: subgoals)
+        evalTactic (← `(tactic| intro k))
       | ~q(.anno _) => throwError "TODO: annotation not imeplemented"
       | _ => throwError "Stepping meta does not support general exec"
     | .exn e => throwError "TODO: implement exn"
