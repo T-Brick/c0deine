@@ -26,8 +26,9 @@ macro "c0_step_one_setup" : tactic =>
 theorem reduce_typed_expr_data (τ : Typ) (e : Pst.Expr) : (Typ.Typed.mk τ e).data = e := by
   constructor
 
+open Pst Dynamics in
 macro "c0_step_cleanup" : tactic => `(tactic| (
-    try simp only [reduce_typed_expr_data, Cont.consStmtList, Environment.find!, Environment.update]
+    try simp [reduce_typed_expr_data, Cont.consStmtList, Environment.find!, Environment.update, Function.update]
     try norm_num
   ))
 
@@ -117,7 +118,13 @@ elab "c0_step_expr_core" : tactic =>
     match ← dyn_result with
     | .val (r:=r) v k =>
       match r, k with
-      | ~q(.val), ~q(.binop_int₂ _ _ _)
+      | ~q(.val), ~q(.binop_int₂ _ _ _) =>
+        evalTactic (← `(tactic| (
+          apply Pst.Dynamics.Step.expr
+          first
+          | apply Pst.Dynamics.Step.Expr.binop_int_exn; constructor
+          | apply Pst.Dynamics.Step.Expr.binop_int; constructor
+        )))
       | ~q(.val), ~q(.binop_eq₂ _ _ _) =>
         std_expr; evalTactic (← `(tactic| constructor))
       | _ => std_expr
