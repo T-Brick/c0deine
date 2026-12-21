@@ -1,6 +1,25 @@
 /-
   Copied from https://github.com/T-Brick/lean2wasm until more complete version
   is made : )
+
+  !!! THIS IS CURRENTLY NON-FUNCTIONAL AND WONT COMPILE AS LEAN NO LONGER
+  !!! RELEASES WASM BUILDS
+
+  Here is the old README documentation in case they re-add support
+## Compiling to WebAssembly
+
+If you'd like to compile C0deine itself to WebAssembly this requires
+[emscripten](https://emscripten.org/docs/getting_started/downloads.html). Once
+installed run the following commands:
+
+```sh
+lake build wasm_builder
+lake exe wasm_builder
+```
+
+This can take some time. Once finished, the compiler can then be invoked
+via `lake run js <args>` or `node ./.lake/build/wasm/main.js <args>`. To compile
+to WASM that can be used without node, run `lake exe wasm_builder web`.
 -/
 import ImportGraph.Imports
 import Batteries.Lean.Util.Path
