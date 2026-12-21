@@ -7,19 +7,19 @@ scoped syntax ident : c0_symbol
 scoped syntax "c0_symbol% " c0_symbol : term
 
 declare_syntax_cat c0_type
-syntax "int"                : c0_type
-syntax "bool"               : c0_type
-syntax "char"               : c0_type
-syntax "string"             : c0_type
-syntax "any"                : c0_type
-syntax "any" " *"           : c0_type
-syntax c0_type " *"         : c0_type
-syntax c0_type "[]"         : c0_type
-syntax "struct" c0_symbol   : c0_type
-syntax "c0_type% " c0_type  : term
+syntax "int"                          : c0_type
+syntax "bool"                         : c0_type
+syntax "char"                         : c0_type
+syntax "string"                       : c0_type
+syntax "any"                          : c0_type
+syntax "any" ppHardSpace "*"          : c0_type
+syntax c0_type ppHardSpace "*"        : c0_type
+syntax c0_type "[]"                   : c0_type
+syntax "struct" ppHardSpace c0_symbol : c0_type
+syntax "c0_type% " c0_type            : term
 
 declare_syntax_cat c0_tsymbol -- typed symbol, used in decls
-scoped syntax:40 c0_symbol:40 " :ₛ " c0_type:41 : c0_tsymbol
+scoped syntax:40 ppRealFill(c0_symbol:40 " :ₛ " c0_type:41) : c0_tsymbol
 scoped syntax:40 "(" c0_tsymbol ")" : c0_tsymbol
 scoped syntax "c0_tsymbol% " c0_tsymbol : term
 
@@ -75,7 +75,7 @@ scoped syntax:30 c0_texpr:30 "[" c0_texpr:31 "]" : c0_expr
 scoped syntax "\\result" : c0_expr
 scoped syntax "\\length " c0_texpr : c0_expr
 
-scoped syntax:40 c0_expr:40 " : " c0_type:41 : c0_texpr
+scoped syntax:40 ppRealFill(c0_expr:40 " : " c0_type:41) : c0_texpr
 scoped syntax:40 "(" c0_texpr ")" : c0_texpr
 
 scoped syntax c0_texpr : c0_args
@@ -102,31 +102,30 @@ scoped syntax ">>c0_tlvalue| " c0_tlvalue " <<" : term
 
 declare_syntax_cat c0_anno
 
-scoped syntax "//@requires " c0_texpr       : c0_anno
-scoped syntax "//@ensures " c0_texpr        : c0_anno
-scoped syntax "//@loop_invariant " c0_texpr : c0_anno
-scoped syntax "//@assert " c0_texpr         : c0_anno
-
+scoped syntax "//@requires " c0_texpr ";\n"       : c0_anno
+scoped syntax "//@ensures " c0_texpr ";\n"        : c0_anno
+scoped syntax "//@loop_invariant " c0_texpr ";\n" : c0_anno
+scoped syntax "//@assert " c0_texpr               : c0_anno
 scoped syntax ">>c0_anno| " c0_anno " <<" : term
-scoped syntax ">>c0_annos| " sepBy(c0_anno, ";\n") " <<" : term
+scoped syntax ">>c0_annos| " c0_anno* " <<" : term
 
 declare_syntax_cat c0_stmt
 declare_syntax_cat c0_stmts
 
-scoped syntax:40 c0_type:40 c0_symbol:41 c0_stmts:41 : c0_stmt
-scoped syntax:10 c0_type:10 c0_symbol:11 " = " c0_texpr:12 c0_stmts:12 : c0_stmt
-scoped syntax:40 c0_tlvalue:40 " = " c0_texpr:41 : c0_stmt
-scoped syntax:40 c0_tlvalue:40 c0_binop_int:41 noWs "= " c0_texpr:41 : c0_stmt
+scoped syntax:40 ppRealFill(c0_type:40 c0_symbol:41 ppHardSpace ppDedent(c0_stmts:41)) : c0_stmt
+scoped syntax:10 ppRealFill(c0_type:10 c0_symbol:11 ppHardSpace "=" ppHardSpace c0_texpr:12 ppHardSpace ppDedent(c0_stmts:12)) : c0_stmt
+scoped syntax:40 ppRealFill(c0_tlvalue:40 " = " c0_texpr:41) : c0_stmt
+scoped syntax:40 ppRealFill(c0_tlvalue:40 c0_binop_int:41 noWs "= " c0_texpr:41) : c0_stmt
 scoped syntax c0_texpr : c0_stmt
-scoped syntax "if(" c0_texpr ") " c0_stmts "else " c0_stmts : c0_stmt
-scoped syntax "while(" c0_texpr ")\n" sepBy(c0_anno, ";\n") c0_stmts : c0_stmt
+scoped syntax "if(" c0_texpr ")" ppHardSpace c0_stmts "else" ppHardSpace c0_stmts : c0_stmt
+scoped syntax "while(" c0_texpr ")" ppDedent((ppLine c0_anno)* ppLine c0_stmts) : c0_stmt
 scoped syntax "return" : c0_stmt
 scoped syntax "return " c0_texpr : c0_stmt
 scoped syntax "assert(" c0_texpr ")" : c0_stmt
 scoped syntax "error(" c0_texpr ")" : c0_stmt
 scoped syntax c0_anno : c0_stmt
 
-scoped syntax " {\n" sepBy(c0_stmt, ";\n") "\n} " : c0_stmts
+scoped syntax "{" ppLine sepBy(c0_stmt, ";\n") ppDedent("\n}") : c0_stmts
 
 scoped syntax ">>c0_stmt| " c0_stmt " <<" : term
 scoped syntax ">>c0_stmts| " c0_stmts " <<" : term
@@ -227,15 +226,16 @@ macro_rules
   Annotation Macros
 -/
 macro_rules
-| `(>>c0_anno| //@requires $e:c0_texpr <<)       => `(Anno.requires >>c0_texpr| $e <<)
-| `(>>c0_anno| //@ensures $e:c0_texpr <<)        => `(Anno.ensures >>c0_texpr| $e <<)
-| `(>>c0_anno| //@loop_invariant $e:c0_texpr <<) => `(Anno.loop_invar >>c0_texpr| $e <<)
+| `(>>c0_anno| //@requires $e:c0_texpr; <<)       => `(Anno.requires >>c0_texpr| $e <<)
+| `(>>c0_anno| //@ensures $e:c0_texpr; <<)        => `(Anno.ensures >>c0_texpr| $e <<)
+| `(>>c0_anno| //@loop_invariant $e:c0_texpr; <<) => `(Anno.loop_invar >>c0_texpr| $e <<)
 | `(>>c0_anno| //@assert $e:c0_texpr <<)         => `(Anno.assert >>c0_texpr| $e <<)
 
 macro_rules
 | `(>>c0_annos| <<) => `(.nil)
-| `(>>c0_annos| $a:c0_anno; $annos;* <<) =>
-    `(.cons >>c0_anno| $a << >>c0_annos| $annos;* <<)
+| `(>>c0_annos| $a:c0_anno <<) => `(.cons >>c0_anno| $a << .nil)
+| `(>>c0_annos| $a:c0_anno $annos:c0_anno* <<) =>
+    `(.cons >>c0_anno| $a << >>c0_annos| $annos:c0_anno* <<)
 
 /-
   Statements Macros
@@ -287,8 +287,9 @@ macro_rules
 | `(>>c0_stmt| $e:c0_texpr <<) => `(Stmt.expr >>c0_texpr| $e <<)
 | `(>>c0_stmt| if($e) $t else $f <<) =>
     `(Stmt.ite >>c0_texpr| $e << >>c0_stmts| $t << >>c0_stmts| $f <<)
-| `(>>c0_stmt| while($c) $annos:c0_anno;* $body:c0_stmts <<) =>
-    `(Stmt.while >>c0_texpr| $c << >>c0_annos| $annos;* << >>c0_stmts| $body <<)
+| `(>>c0_stmt| while($c:c0_texpr)
+               $annos:c0_anno* $body:c0_stmts <<) =>
+    `(Stmt.while >>c0_texpr| $c << >>c0_annos| $annos* << >>c0_stmts| $body <<)
 | `(>>c0_stmt| return <<) => `(Stmt.return_void)
 | `(>>c0_stmt| return $e <<) => `(Stmt.return_tau >>c0_texpr| $e <<)
 | `(>>c0_stmt| assert($e) <<) => `(Stmt.assert >>c0_texpr| $e <<)
@@ -552,17 +553,17 @@ def unexpandLValueIndex : Lean.PrettyPrinter.Unexpander
 -/
 @[app_unexpander Anno.requires]
 def unexpandAnnoRequires : Lean.PrettyPrinter.Unexpander
-| `($_ >>c0_texpr| $e <<) => `(>>c0_anno| //@requires $e <<)
+| `($_ >>c0_texpr| $e <<) => `(>>c0_anno| //@requires $e; <<)
 | _ => throw ()
 
 @[app_unexpander Anno.ensures]
 def unexpandAnnoEnsures : Lean.PrettyPrinter.Unexpander
-| `($_ >>c0_texpr| $e <<) => `(>>c0_anno| //@ensures $e <<)
+| `($_ >>c0_texpr| $e <<) => `(>>c0_anno| //@ensures $e; <<)
 | _ => throw ()
 
 @[app_unexpander Anno.loop_invar]
 def unexpandAnnoLoopInvar : Lean.PrettyPrinter.Unexpander
-| `($_ >>c0_texpr| $e <<) => `(>>c0_anno| //@loop_invariant $e <<)
+| `($_ >>c0_texpr| $e <<) => `(>>c0_anno| //@loop_invariant $e; <<)
 | _ => throw ()
 
 @[app_unexpander Anno.assert]
@@ -582,6 +583,16 @@ def unexpandStmts
           | _ => throw ()
     )
   return Lean.Syntax.TSepArray.ofElems stmtArray
+
+@[inline]
+def unexpandAnnos
+    (annoTermList : Lean.Syntax.TSepArray `term s)
+    : Lean.PrettyPrinter.UnexpandM (Lean.TSyntaxArray `c0_anno) := do
+  let annoArray ← annoTermList.getElems.mapM (
+      fun | `(>>c0_anno| $a <<) => return a
+          | _ => throw ()
+    )
+  return  Lean.TSyntaxArray.mk annoArray
 
 @[app_unexpander Stmt.decl]
 def unexpandStmtDecl : Lean.PrettyPrinter.Unexpander
@@ -645,9 +656,11 @@ def unexpandStmtIte : Lean.PrettyPrinter.Unexpander
 
 @[app_unexpander Stmt.while]
 def unexpandStmtWhile : Lean.PrettyPrinter.Unexpander
-| `($_ >>c0_texpr| $e << [ $b,* ]) => do
+| `($_ >>c0_texpr| $e << [$annos,*] [ $b,* ]) => do
+  let sepAnnoArray ← unexpandAnnos annos
   let sepBodyArray ← unexpandStmts b
-  `(>>c0_stmt| while($e:c0_texpr) { $sepBodyArray;* } <<)
+  `(>>c0_stmt| while($e:c0_texpr)
+               $sepAnnoArray* { $sepBodyArray;* } <<)
 | _ => throw ()
 
 @[app_unexpander Stmt.return_void]
@@ -693,3 +706,9 @@ def unexpandStmtAnno : Lean.PrettyPrinter.Unexpander
 
 #check Pst.Expr.binop_int Tst.BinOp.Int.plus (Typ.Typed.mk (Typ.prim Typ.Primitive.int) (Pst.Expr.num 100))
           (Typ.Typed.mk (Typ.prim Typ.Primitive.int) (Pst.Expr.num 50))
+#check Pst.Stmt.while (>>c0_texpr| (k₄ : int <ᵢ y₃ : int) : bool <<)
+                  [>>c0_anno| //@loop_invariant (res₅ : int == ((k₄ : int) * x₂ : int) : int) : bool; <<,
+                  >>c0_anno| //@loop_invariant (res₅ : int == ((k₄ : int) * x₂ : int) : int) : bool; <<]
+                  [
+                    Pst.Stmt.decl_init (c0_tsymbol% x₁ :ₛ int) (>>c0_texpr| (100 : int + ((5 : int) * 10 : int) : int) : int <<) .nil
+                  ]

@@ -80,8 +80,8 @@ elab "c0_theorem" n:declId ":" "prove" f:term "in" p:term ":= " " by " tacs:tact
   let bodyPst ← elab_program_info f p
   let cmd ← `(
     theorem $n : ∃ H S η result,
-           ({}; {}; c0_environment[] |= .nop (Cont.consStmtList .nil ($bodyPst)))
-      ==>* (H; S; η |= (.res result)) := (by
+           ({}; {}; c0_environment[] ⊨ .nop (Cont.consStmtList .nil ($bodyPst)))
+      ==>* (H; S; η ⊨ (.res result)) := (by
       c0_init_proof ($f)
       skip
       ($tacs:tacticSeq)
@@ -93,8 +93,8 @@ elab "c0_example " ":" "prove" f:term "in" p:term ":= " " by " tacs:tacticSeq : 
   let bodyPst ← elab_program_info f p
   let cmd ← `(
     example : ∃ H S η result,
-           ({}; {}; {} |= .nop (Cont.consStmtList .nil ($bodyPst)))
-      ==>* (H; S; η |= (.res result)) := (by
+           ({}; {}; {} ⊨ .nop (Cont.consStmtList .nil ($bodyPst)))
+      ==>* (H; S; η ⊨ (.res result)) := (by
       c0_init_proof ($f)
       skip
       ($tacs:tacticSeq)
@@ -129,11 +129,33 @@ c0_theorem test : prove "main" in prog₁ := by
   c0_step_expr
   c0_step_expr
   c0_step_expr
-  c0_exec_stmt
+  c0_step_stmt
+  c0_step_stmt
+  c0_step_meta
   case assert_annotation => c0_eval_expr
   c0_exec_stmt
   c0_eval_expr
   c0_exec_stmt
 
-c0_example : prove "main" in prog₁ := by
+def prog₂ := "
+int mult(int x, int y)
+//@requires y >= 0;
+//@ensures \\result == x * y;
+{
+  int k = 0;
+  int res = 0;
+  while (k < y)
+  //@loop_invariant res == k * x;
+  {
+    res = res + x;
+    k = k + 1;
+  }
+  return res;
+}
+
+int main() {
+  return 0;
+}"
+
+c0_example : prove "mult" in prog₂ := by
   all_goals sorry
