@@ -93,7 +93,7 @@ elab "c0_example " ":" "prove" f:term "in" p:term ":= " " by " tacs:tacticSeq : 
   let bodyPst ← elab_program_info f p
   let cmd ← `(
     example : ∃ H S η result,
-           ({}; {}; {} ⊨ .nop (Cont.consStmtList .nil ($bodyPst)))
+           ({}; {}; c0_environment[] ⊨ .nop (Cont.consStmtList .nil ($bodyPst)))
       ==>* (H; S; η ⊨ (.res result)) := (by
       c0_init_proof ($f)
       skip
@@ -131,8 +131,8 @@ c0_theorem test : prove "main" in prog₁ := by
   c0_step_expr
   c0_step_stmt
   c0_step_stmt
-  c0_step_meta
-  case assert_annotation => c0_eval_expr
+  c0_assert h
+  case assert => c0_eval_expr
   c0_exec_stmt
   c0_eval_expr
   c0_exec_stmt
@@ -158,4 +158,9 @@ int main() {
 }"
 
 c0_example : prove "mult" in prog₂ := by
+  c0_exec_stmt
+  c0_eval_expr
+  c0_exec_stmt
+  c0_eval_expr
+  c0_exec_stmt
   all_goals sorry

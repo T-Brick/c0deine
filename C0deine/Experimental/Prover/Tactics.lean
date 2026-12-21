@@ -8,20 +8,28 @@ namespace C0deine.Prover
 
 open Lean Elab Tactic Qq
 
+elab "c0_keep_tag" t:tactic : tactic =>
+  withMainContext do
+    let tag ← (← getMainGoal).getTag
+    evalTactic t
+    (← getMainGoal).setTag tag
+
 macro "c0_step_expr_setup" : tactic =>
-  `(tactic| ( apply Pst.Dynamics.Steps.trans
-              apply Exists.intro 1
-              apply Pst.Dynamics.Step.expr
-            )
-   )
+  `(tactic| c0_keep_tag (
+      apply Pst.Dynamics.Steps.trans
+      apply Exists.intro 1
+      apply Pst.Dynamics.Step.expr
+    )
+  )
 
 macro "c0_step_self" : tactic => `(tactic| exact ⟨0, by rfl⟩)
 
 macro "c0_step_one_setup" : tactic =>
-  `(tactic| ( apply Pst.Dynamics.Steps.trans
-              apply Exists.intro 1
-            )
-   )
+  `(tactic| c0_keep_tag (
+      apply Pst.Dynamics.Steps.trans
+      apply Exists.intro 1
+    )
+  )
 
 theorem reduce_typed_expr_data (τ : Typ) (e : Pst.Expr) : (Typ.Typed.mk τ e).data = e := by
   constructor
@@ -36,9 +44,10 @@ macro "c0_step_cleanup" : tactic => `(tactic| (
   ))
 
 /- Either closes the proof or splits the ==>* into ==> and ==>* -/
-def split_steps (k : SavedState → TacticM Unit) : TacticM Unit := do
+def split_steps (keepTag : Bool) (k : SavedState → TacticM Unit) : TacticM Unit := do
   let target ← getMainTarget
   let initState ← saveState
+  let tag ← (← getMainGoal).getTag
 
   -- check if we need to split a sequence of steps into one step
   if target.isAppOf `C0deine.Pst.Dynamics.Steps then
@@ -48,6 +57,7 @@ def split_steps (k : SavedState → TacticM Unit) : TacticM Unit := do
     -- could not step to self, there must be one more step
     evalTactic (← `(tactic| c0_step_one_setup))
   k initState
+  if keepTag then (← getMainGoal).setTag tag
 
 open Pst in
 structure StepExprData where
@@ -126,7 +136,7 @@ def assignment_cleanup (x : Q(Symbol)) : TacticM Unit := do
 
 elab "c0_step_expr_core" : tactic =>
   withMainContext do
-    split_steps fun _ => do
+    split_steps true fun _ => do
     match ← dyn_result with
     | .val (r:=r) v k =>
       match r, k with
@@ -148,7 +158,7 @@ elab "c0_step_expr_core" : tactic =>
 
 elab "c0_step_stmt_core" : tactic =>
   withMainContext do
-    split_steps fun _ => do
+    split_steps true fun _ => do
     match ← dyn_result with
     | .val (r:=r) v k =>
       match r, k with
@@ -170,14 +180,24 @@ elab "c0_step_stmt_core" : tactic =>
 open Qq in
 elab "c0_step_meta" : tactic =>
   withMainContext do
-    split_steps fun initState => do
+    split_steps true fun _ => do
     match ← dyn_result with
-    | .val v k =>
+    | .val _ k =>
       match ← get_constructor k with
       | `ret => evalTactic (← `(tactic| apply Pst.Dynamics.Step.ret))
       | _ => throwError "Stepping meta does not support non-rets"
-    | .eval e k => throwError "Stepping meta does not support eval"
-    | .exec (stepData := stepData) s k =>
+    | .eval _ _ => throwError "Stepping meta does not support eval"
+    | .exec _ _ => throwError "Stepping meta does not support exec"
+    | .exn _ => throwError "TODO: implement exn"
+    | .nop _ => std_nop
+    | .res _ => throwError "TODO: implement res"
+
+elab "c0_assert" n:ident : tactic =>
+  withMainContext do
+    let goalTag ← (← getMainGoal).getTag
+    split_steps false fun _ => do
+    match ← dyn_result with
+    | .exec (stepData := stepData) s _ =>
       match s with
       | ~q(.anno (.assert $te)) =>
         std_stmt -- step past the annotation, then add the goal
@@ -188,22 +208,20 @@ elab "c0_step_meta" : tactic =>
             (Pst.Dynamics.State.mk $H₀ $S₀ $η₀ (Pst.Dynamics.DynResult.eval $e k))
             (Pst.Dynamics.State.mk $H₀ $S₀ $η₀ (Pst.Dynamics.DynResult.val .true k))
         )
+        let name := n.getId
         let newGoalMVar ←
-          Meta.mkFreshExprSyntheticOpaqueMVar steps
-            (tag := `assert_annotation)
-        let goal ← getMainGoal
-        let mvarIdAssert ← goal.assert `assert_annotation steps newGoalMVar
+          Meta.mkFreshExprSyntheticOpaqueMVar steps (tag := goalTag ++ `assert)
+        let mvarIdAssert ← (← getMainGoal).assert name steps newGoalMVar
         let (fvarId, updatedMainGoal) ← mvarIdAssert.intro1P
         replaceMainGoal [updatedMainGoal]
+        (← getMainGoal).setTag goalTag
         evalTactic (← `(tactic| apply Pst.Dynamics.Steps.trans))
         let subgoals ← (← getMainGoal).apply (Expr.fvar fvarId)
         replaceMainGoal (newGoalMVar.mvarId! :: subgoals)
         evalTactic (← `(tactic| intro k))
-      | ~q(.anno _) => throwError "TODO: annotation not imeplemented"
-      | _ => throwError "Stepping meta does not support general exec"
-    | .exn e => throwError "TODO: implement exn"
-    | .nop k => std_nop
-    | .res i => throwError "TODO: implement res"
+      | _ => throwError "c0_assert_anno can only be used on assert annotations"
+    -- todo i think there's a better error report thing to use here?
+    | _ => throwError "c0_assert_anno can only be used on assert annotations"
 
 elab "c0_step_core" : tactic =>
   withMainContext do
