@@ -7,9 +7,6 @@ import C0deine.Experimental.Prover.SyntaxTree.Notation
 
 namespace C0deine.Pst.Dynamics.Notation
 
-scoped notation:50 s₁:51 " ==> " s₂:51 => Step s₁ s₂
-scoped notation:50 s₁:51 " ==>*  " s₂:51 => Steps s₁ s₂
-
 open C0deine.Pst.Notation
 
 declare_syntax_cat c0_value
@@ -29,7 +26,7 @@ syntax "c0_value% " c0_value  : term
 
 declare_syntax_cat c0_binding
 declare_syntax_cat c0_environment
-scoped syntax c0_symbol " ↦ " c0_value : c0_binding
+scoped syntax c0_symbol ppHardSpace "↦" ppHardSpace c0_value : c0_binding
 scoped syntax sepBy(c0_binding, "; ") : c0_environment
 scoped syntax "c0_environment[" c0_environment "]" : term
 
@@ -41,31 +38,31 @@ scoped syntax:20 "~ " "_" ";\n" c0_cont : c0_cont
 scoped syntax:20 "- " "_" ";\n" c0_cont : c0_cont
 scoped syntax:20 "! " "_" ";\n" c0_cont : c0_cont
 
-scoped syntax:30 "_" c0_binop_int c0_expr:31 ";\n" c0_cont : c0_cont
-scoped syntax:30 "_" " == "       c0_expr:31 ";\n" c0_cont : c0_cont
-scoped syntax:30 "_" " != "       c0_expr:31 ";\n" c0_cont : c0_cont
-scoped syntax:30 "_" " <ᵢ "       c0_expr:31 ";\n" c0_cont : c0_cont
-scoped syntax:30 "_" " <=ᵢ "      c0_expr:31 ";\n" c0_cont : c0_cont
-scoped syntax:30 "_" " >ᵢ "       c0_expr:31 ";\n" c0_cont : c0_cont
-scoped syntax:30 "_" " >=ᵢ "      c0_expr:31 ";\n" c0_cont : c0_cont
-scoped syntax:30 "_" " < "        c0_expr:31 ";\n" c0_cont : c0_cont
-scoped syntax:30 "_" " <= "       c0_expr:31 ";\n" c0_cont : c0_cont
-scoped syntax:30 "_" " > "        c0_expr:31 ";\n" c0_cont : c0_cont
-scoped syntax:30 "_" " >= "       c0_expr:31 ";\n" c0_cont : c0_cont
-scoped syntax:30 "_" " && "       c0_expr:31 ";\n" c0_cont : c0_cont
-scoped syntax:30 "_" " || "       c0_expr:31 ";\n" c0_cont : c0_cont
+scoped syntax:30 withPosition("_" c0_binop_int c0_expr:31 (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition("_" " == "       c0_expr:31 (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition("_" " != "       c0_expr:31 (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition("_" " <ᵢ "       c0_expr:31 (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition("_" " <=ᵢ "      c0_expr:31 (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition("_" " >ᵢ "       c0_expr:31 (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition("_" " >=ᵢ "      c0_expr:31 (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition("_" " < "        c0_expr:31 (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition("_" " <= "       c0_expr:31 (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition("_" " > "        c0_expr:31 (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition("_" " >= "       c0_expr:31 (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition("_" " && "       c0_expr:31 (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition("_" " || "       c0_expr:31 (ppLine colEq <|> "; ") c0_cont) : c0_cont
 
-scoped syntax:30 c0_value:30 c0_binop_int "_" ";\n" c0_cont : c0_cont
-scoped syntax:30 c0_value:30 " == "       "_" ";\n" c0_cont : c0_cont
-scoped syntax:30 c0_value:30 " != "       "_" ";\n" c0_cont : c0_cont
-scoped syntax:30 c0_value:30 " <ᵢ "       "_" ";\n" c0_cont : c0_cont
-scoped syntax:30 c0_value:30 " <=ᵢ "      "_" ";\n" c0_cont : c0_cont
-scoped syntax:30 c0_value:30 " >ᵢ "       "_" ";\n" c0_cont : c0_cont
-scoped syntax:30 c0_value:30 " >=ᵢ "      "_" ";\n" c0_cont : c0_cont
-scoped syntax:30 c0_value:30 " < "        "_" ";\n" c0_cont : c0_cont
-scoped syntax:30 c0_value:30 " <= "       "_" ";\n" c0_cont : c0_cont
-scoped syntax:30 c0_value:30 " > "        "_" ";\n" c0_cont : c0_cont
-scoped syntax:30 c0_value:30 " >= "       "_" ";\n" c0_cont : c0_cont
+scoped syntax:30 withPosition(c0_value:30 c0_binop_int "_" (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition(c0_value:30 " == "       "_" (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition(c0_value:30 " != "       "_" (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition(c0_value:30 " <ᵢ "       "_" (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition(c0_value:30 " <=ᵢ "      "_" (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition(c0_value:30 " >ᵢ "       "_" (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition(c0_value:30 " >=ᵢ "      "_" (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition(c0_value:30 " < "        "_" (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition(c0_value:30 " <= "       "_" (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition(c0_value:30 " > "        "_" (ppLine colEq <|> "; ") c0_cont) : c0_cont
+scoped syntax:30 withPosition(c0_value:30 " >= "       "_" (ppLine colEq <|> "; ") c0_cont) : c0_cont
 
 -- scoped syntax:30 "_" " ? " c0_texpr:31 " : " c0_texpr:31 : c0_cont
 -- scoped syntax "alloc_array(" c0_type ", " "_" ")" : c0_cont
@@ -74,30 +71,37 @@ scoped syntax:30 c0_value:30 " >= "       "_" ";\n" c0_cont : c0_cont
 -- scoped syntax:30 "_" "[" c0_texpr:31 "]" : c0_cont -- todo FIX
 -- todo stmt
 -- todo seq_stmt
-scoped syntax:30 c0_stmt:31 ";\n" c0_cont : c0_cont
-scoped syntax:30 "_" " = " c0_expr:31 ";\n" c0_cont : c0_cont
+scoped syntax:30 withPosition(c0_stmt:31 ";\n" colEq c0_cont) : c0_cont
+scoped syntax:30 withPosition("_" " = " c0_expr:31 ";\n" colEq c0_cont) : c0_cont
 -- todo assn₂ address
-scoped syntax:30 c0_symbol:30 " = " "_" ";\n" c0_cont : c0_cont
+scoped syntax:30 withPosition(c0_symbol:30 " = " "_" ";\n" colEq c0_cont) : c0_cont
 -- todo if
 -- todo while
 scoped syntax:30 "return " "_" : c0_cont
-scoped syntax:30 "assert(_)" ";\n" c0_cont : c0_cont
-scoped syntax:30 "error(_)" ";\n" c0_cont : c0_cont
-scoped syntax:30 "discard" ";\n" c0_cont : c0_cont
+scoped syntax:30 withPosition("assert(_)" ";\n" colEq c0_cont) : c0_cont
+scoped syntax:30 withPosition("error(_)" ";\n" colEq c0_cont) : c0_cont
+scoped syntax:30 withPosition("discard" ";\n" colEq c0_cont) : c0_cont
 scoped syntax "c0_cont% " c0_cont : term
 
 declare_syntax_cat c0_dyn_result
-scoped syntax:30 c0_value:30 " ◁ " c0_cont:31 : c0_dyn_result
-scoped syntax:30 c0_expr:30  " ▷ " c0_cont:31 : c0_dyn_result
-scoped syntax:30 c0_stmt:30  " ▶ " c0_cont:31 : c0_dyn_result
-scoped syntax:30 "\\result" " = " c0_value:31 : c0_dyn_result
+scoped syntax:30 withPosition(c0_value:30 ppSpace ppRealFill("◁" ppHardSpace c0_cont:31)) : c0_dyn_result
+scoped syntax:30 withPosition(c0_expr:30  ppSpace ppRealFill("▷" ppHardSpace c0_cont:31)) : c0_dyn_result
+scoped syntax:30 withPosition(c0_stmt:30  ppSpace ppRealFill("▶" ppHardSpace c0_cont:31)) : c0_dyn_result
+scoped syntax:30 ppRealFill("\\result" ppHardSpace "=" ppHardSpace c0_value:31) : c0_dyn_result
 scoped syntax "c0_dynres% " c0_dyn_result : term
 
 declare_syntax_cat c0_state
-scoped syntax:50 term:51 " ; " term:51 " ; " "[" c0_environment:51 "]" " |= " c0_dyn_result : term
-scoped syntax:50 term:51 " ; " term:51 " ; " "[" c0_environment:51 "]" " |= " term : term
-scoped syntax:50 term:51 " ; " term:51 " ; " term:51 " |= " c0_dyn_result : term
-scoped syntax:50 term:51 " ; " term:51 " ; " term:51 " |= " term : term
+scoped syntax:50 ppRealFill(term:51 ppSpace ";" ppSpace term:51 ppSpace ";" ppSpace "[" c0_environment:51 "]") ppSpace ppRealFill("|=" ppHardSpace c0_dyn_result) : c0_state
+scoped syntax:50 ppRealFill(term:51 ppSpace ";" ppSpace term:51 ppSpace ";" ppSpace "[" c0_environment:51 "]") ppSpace ppRealFill("|=" ppHardSpace term) : c0_state
+scoped syntax:50 ppRealFill(term:51 ppSpace ";" ppSpace term:51 ppSpace ";" ppSpace term:51) ppSpace ppRealFill("|=" ppHardSpace c0_dyn_result) : c0_state
+scoped syntax:50 ppRealFill(term:51 ppSpace ";" ppSpace term:51 ppSpace ";" ppSpace term:51) ppSpace ppRealFill("|=" ppHardSpace term) : c0_state
+scoped syntax "(" c0_state ")" : c0_state
+scoped syntax "c0_state% " c0_state : term
+
+declare_syntax_cat c0_dyn_semantics
+scoped syntax:50 c0_state:51 ppSpace ppRealFill("==>" ppHardSpace c0_state:51) : c0_dyn_semantics
+scoped syntax:50 c0_state:51 ppSpace ppRealFill("==>*" ppHardSpace c0_state:51) : c0_dyn_semantics
+scoped syntax:50 c0_dyn_semantics : term
 
 macro_rules
 | `(c0_value% $t:term)      => `($t)
@@ -169,14 +173,20 @@ macro_rules
 | `(c0_cont% _ && $r:c0_expr; $k) => `(Cont.and >>c0_expr| $r << (c0_cont% $k))
 | `(c0_cont% _ || $r:c0_expr; $k) => `(Cont.or  >>c0_expr| $r << (c0_cont% $k))
 
-| `(c0_cont% $s:c0_stmt; $k)       => `(Cont.stmt >>c0_stmt| $s << (c0_cont% $k))
-| `(c0_cont% _ = $e:c0_expr; $k)   => `(Cont.assn₁ >>c0_expr| $e << (c0_cont% $k))
-| `(c0_cont% $x:c0_symbol = _; $k) => `(Cont.assn_var (c0_symbol% $x) (c0_cont% $k))
+| `(c0_cont% $s:c0_stmt;
+             $k)       => `(Cont.stmt >>c0_stmt| $s << (c0_cont% $k))
+| `(c0_cont% _ = $e:c0_expr;
+             $k)   => `(Cont.assn₁ >>c0_expr| $e << (c0_cont% $k))
+| `(c0_cont% $x:c0_symbol = _;
+             $k) => `(Cont.assn_var (c0_symbol% $x) (c0_cont% $k))
 
 | `(c0_cont% return _)          => `(Cont.return)
-| `(c0_cont% assert(_); $k)     => `(Cont.assert (c0_cont% $k))
-| `(c0_cont% error(_); $k)      => `(Cont.error (c0_cont% $k))
-| `(c0_cont% discard; $k)       => `(Cont.discard (c0_cont% $k))
+| `(c0_cont% assert(_);
+             $k)     => `(Cont.assert (c0_cont% $k))
+| `(c0_cont% error(_);
+             $k)      => `(Cont.error (c0_cont% $k))
+| `(c0_cont% discard;
+             $k)       => `(Cont.discard (c0_cont% $k))
 
 macro_rules
 | `(c0_dynres% $v:c0_value ◁ $k)      => `(DynResult.val (c0_value% $v) (c0_cont% $k))
@@ -185,8 +195,13 @@ macro_rules
 | `(c0_dynres% \result = $v:c0_value) => `(DynResult.res (c0_value% $v))
 
 macro_rules
-| `($H; $S; $η |= $r:c0_dyn_result) => `(State.mk $H $S $η (c0_dynres% $r))
-| `($H; $S; $η |= $r:term) => `(State.mk $H $S $η $r)
+| `(c0_state% $H:term; $S; $η |= $r:c0_dyn_result) => `(State.mk $H $S $η (c0_dynres% $r))
+| `(c0_state% $H:term; $S; $η |= $r:term) => `(State.mk $H $S $η $r)
+| `(c0_state% ($s:c0_state)) => `(c0_state% $s)
+
+macro_rules
+| `($s₀:c0_state ==> $s₁:c0_state) => `(Step (c0_state% $s₀) (c0_state% $s₁))
+| `($s₀:c0_state ==>* $s₁:c0_state) => `(Steps (c0_state% $s₀) (c0_state% $s₁))
 
 /-
   Value unexpanders
@@ -230,6 +245,8 @@ def unexpandEnvironmentEmpty : Lean.PrettyPrinter.Unexpander
 def unexpandEnvironmentUpdate : Lean.PrettyPrinter.Unexpander
 | `($_ $η $x $v) =>
   match η, x, v with
+  | `(c0_environment[ ]), `(c0_symbol% $x), `(c0_value% $v) =>
+    `(c0_environment[ $x:c0_symbol ↦ $v ])
   | `(c0_environment[ $η:c0_binding;* ]), `(c0_symbol% $x), `(c0_value% $v) =>
     `(c0_environment[ $x:c0_symbol ↦ $v ; $η:c0_binding;* ])
   | _, _, _ => throw ()
@@ -272,16 +289,36 @@ def unexpandContBinOpInt₁ : Lean.PrettyPrinter.Unexpander
   match k with
   | `(c0_cont% $k) =>
     match op.raw.getId with
-    | `Tst.BinOp.Int.plus   => `(c0_cont% _ +  $r:c0_expr; $k)
-    | `Tst.BinOp.Int.minus  => `(c0_cont% _ -  $r:c0_expr; $k)
-    | `Tst.BinOp.Int.times  => `(c0_cont% _ *  $r:c0_expr; $k)
-    | `Tst.BinOp.Int.div    => `(c0_cont% _ /  $r:c0_expr; $k)
-    | `Tst.BinOp.Int.mod    => `(c0_cont% _ %  $r:c0_expr; $k)
-    | `Tst.BinOp.Int.and    => `(c0_cont% _ &  $r:c0_expr; $k)
-    | `Tst.BinOp.Int.or     => `(c0_cont% _ |  $r:c0_expr; $k)
-    | `Tst.BinOp.Int.xor    => `(c0_cont% _ ^  $r:c0_expr; $k)
-    | `Tst.BinOp.Int.lsh    => `(c0_cont% _ << $r:c0_expr; $k)
-    | `Tst.BinOp.Int.rsh    => `(c0_cont% _ >> $r:c0_expr; $k)
+    | `Tst.BinOp.Int.plus   =>
+      `(c0_cont% _ +  $r:c0_expr
+                 $k)
+    | `Tst.BinOp.Int.minus  =>
+      `(c0_cont% _ -  $r:c0_expr
+                 $k)
+    | `Tst.BinOp.Int.times  =>
+      `(c0_cont% _ *  $r:c0_expr
+                 $k)
+    | `Tst.BinOp.Int.div    =>
+      `(c0_cont% _ /  $r:c0_expr
+                 $k)
+    | `Tst.BinOp.Int.mod    =>
+      `(c0_cont% _ %  $r:c0_expr
+                 $k)
+    | `Tst.BinOp.Int.and    =>
+      `(c0_cont% _ &  $r:c0_expr
+                 $k)
+    | `Tst.BinOp.Int.or     =>
+      `(c0_cont% _ |  $r:c0_expr
+                 $k)
+    | `Tst.BinOp.Int.xor    =>
+      `(c0_cont% _ ^  $r:c0_expr
+                 $k)
+    | `Tst.BinOp.Int.lsh    =>
+      `(c0_cont% _ << $r:c0_expr
+                 $k)
+    | `Tst.BinOp.Int.rsh    =>
+      `(c0_cont% _ >> $r:c0_expr
+                 $k)
     | _ => throw ()
   | _ => throw ()
 | _ => throw ()
@@ -292,8 +329,12 @@ def unexpandContBinOpEq₁ : Lean.PrettyPrinter.Unexpander
   match k with
   | `(c0_cont% $k) =>
     match op.raw.getId with
-    | `Comparator.equal     => `(c0_cont% _ == $r; $k)
-    | `Comparator.not_equal => `(c0_cont% _ != $r; $k)
+    | `Comparator.equal     =>
+      `(c0_cont% _ == $r:c0_expr
+                 $k)
+    | `Comparator.not_equal =>
+      `(c0_cont% _ != $r:c0_expr
+                 $k)
     | _ => throw ()
   | _ => throw ()
 | _ => throw ()
@@ -304,10 +345,18 @@ def unexpandContBinOpRelInt₁ : Lean.PrettyPrinter.Unexpander
   match k with
   | `(c0_cont% $k) =>
     match op.raw.getId with
-    | `Comparator.less          => `(c0_cont% _  <ᵢ  $r; $k)
-    | `Comparator.less_equal    => `(c0_cont% _  <=ᵢ $r; $k)
-    | `Comparator.greater       => `(c0_cont% _  >ᵢ  $r; $k)
-    | `Comparator.greater_equal => `(c0_cont% _  >=ᵢ $r; $k)
+    | `Comparator.less          =>
+      `(c0_cont% _ <ᵢ  $r:c0_expr
+                 $k)
+    | `Comparator.less_equal    =>
+      `(c0_cont% _ <=ᵢ $r:c0_expr
+                 $k)
+    | `Comparator.greater       =>
+      `(c0_cont% _ >ᵢ  $r:c0_expr
+                 $k)
+    | `Comparator.greater_equal =>
+      `(c0_cont% _ >=ᵢ $r:c0_expr
+                 $k)
     | _ => throw ()
   | _ => throw ()
 | _ => throw ()
@@ -318,10 +367,18 @@ def unexpandContBinOpRelChar₁ : Lean.PrettyPrinter.Unexpander
   match k with
   | `(c0_cont% $k) =>
     match op.raw.getId with
-    | `Comparator.less          => `(c0_cont% _  <  $r; $k)
-    | `Comparator.less_equal    => `(c0_cont% _  <= $r; $k)
-    | `Comparator.greater       => `(c0_cont% _  >  $r; $k)
-    | `Comparator.greater_equal => `(c0_cont% _  >= $r; $k)
+    | `Comparator.less          =>
+      `(c0_cont% _  <  $r:c0_expr
+                 $k)
+    | `Comparator.less_equal    =>
+      `(c0_cont% _  <= $r:c0_expr
+                 $k)
+    | `Comparator.greater       =>
+      `(c0_cont% _  >  $r:c0_expr
+                 $k)
+    | `Comparator.greater_equal =>
+      `(c0_cont% _  >= $r:c0_expr
+                 $k)
     | _ => throw ()
   | _ => throw ()
 | _ => throw ()
@@ -332,16 +389,36 @@ def unexpandContBinOpInt₂ : Lean.PrettyPrinter.Unexpander
   match l, k with
   | `(c0_value% $l), `(c0_cont% $k) =>
     match op.raw.getId with
-    | `Tst.BinOp.Int.plus   => `(c0_cont% $l:c0_value +  _; $k)
-    | `Tst.BinOp.Int.minus  => `(c0_cont% $l:c0_value -  _; $k)
-    | `Tst.BinOp.Int.times  => `(c0_cont% $l:c0_value *  _; $k)
-    | `Tst.BinOp.Int.div    => `(c0_cont% $l:c0_value /  _; $k)
-    | `Tst.BinOp.Int.mod    => `(c0_cont% $l:c0_value %  _; $k)
-    | `Tst.BinOp.Int.and    => `(c0_cont% $l:c0_value &  _; $k)
-    | `Tst.BinOp.Int.or     => `(c0_cont% $l:c0_value |  _; $k)
-    | `Tst.BinOp.Int.xor    => `(c0_cont% $l:c0_value ^  _; $k)
-    | `Tst.BinOp.Int.lsh    => `(c0_cont% $l:c0_value << _; $k)
-    | `Tst.BinOp.Int.rsh    => `(c0_cont% $l:c0_value >> _; $k)
+    | `Tst.BinOp.Int.plus   =>
+      `(c0_cont% $l:c0_value +  _
+                 $k)
+    | `Tst.BinOp.Int.minus  =>
+      `(c0_cont% $l:c0_value -  _
+                 $k)
+    | `Tst.BinOp.Int.times  =>
+      `(c0_cont% $l:c0_value *  _
+                 $k)
+    | `Tst.BinOp.Int.div    =>
+      `(c0_cont% $l:c0_value /  _
+                 $k)
+    | `Tst.BinOp.Int.mod    =>
+      `(c0_cont% $l:c0_value %  _
+                 $k)
+    | `Tst.BinOp.Int.and    =>
+      `(c0_cont% $l:c0_value &  _
+                 $k)
+    | `Tst.BinOp.Int.or     =>
+      `(c0_cont% $l:c0_value |  _
+                 $k)
+    | `Tst.BinOp.Int.xor    =>
+      `(c0_cont% $l:c0_value ^  _
+                 $k)
+    | `Tst.BinOp.Int.lsh    =>
+      `(c0_cont% $l:c0_value << _
+                 $k)
+    | `Tst.BinOp.Int.rsh    =>
+      `(c0_cont% $l:c0_value >> _
+                 $k)
     | _ => throw ()
   | _, _ => throw ()
 | _ => throw ()
@@ -352,8 +429,12 @@ def unexpandContBinOpEq₂ : Lean.PrettyPrinter.Unexpander
   match l, k with
   | `(c0_value% $l), `(c0_cont% $k) =>
     match op.raw.getId with
-    | `Comparator.equal     => `(c0_cont% $l:c0_value == _; $k)
-    | `Comparator.not_equal => `(c0_cont% $l:c0_value != _; $k)
+    | `Comparator.equal     =>
+      `(c0_cont% $l:c0_value == _
+                 $k)
+    | `Comparator.not_equal =>
+      `(c0_cont% $l:c0_value != _
+                 $k)
     | _ => throw ()
   | _, _ => throw ()
 | _ => throw ()
@@ -364,10 +445,18 @@ def unexpandContBinOpRelInt₂ : Lean.PrettyPrinter.Unexpander
   match l, k with
   | `(c0_value% $l), `(c0_cont% $k) =>
     match op.raw.getId with
-    | `Comparator.less          => `(c0_cont% $l:c0_value  <ᵢ  _; $k)
-    | `Comparator.less_equal    => `(c0_cont% $l:c0_value  <=ᵢ _; $k)
-    | `Comparator.greater       => `(c0_cont% $l:c0_value  >ᵢ  _; $k)
-    | `Comparator.greater_equal => `(c0_cont% $l:c0_value  >=ᵢ _; $k)
+    | `Comparator.less          =>
+      `(c0_cont% $l:c0_value  <ᵢ  _
+                 $k)
+    | `Comparator.less_equal    =>
+      `(c0_cont% $l:c0_value  <=ᵢ _
+                 $k)
+    | `Comparator.greater       =>
+      `(c0_cont% $l:c0_value  >ᵢ  _
+                 $k)
+    | `Comparator.greater_equal =>
+      `(c0_cont% $l:c0_value  >=ᵢ _
+                 $k)
     | _ => throw ()
   | _, _ => throw ()
 | _ => throw ()
@@ -378,10 +467,18 @@ def unexpandContBinOpRelChar₂ : Lean.PrettyPrinter.Unexpander
   match l, k with
   | `(c0_value% $l), `(c0_cont% $k) =>
     match op.raw.getId with
-    | `Comparator.less          => `(c0_cont% $l:c0_value  <  _; $k)
-    | `Comparator.less_equal    => `(c0_cont% $l:c0_value  <= _; $k)
-    | `Comparator.greater       => `(c0_cont% $l:c0_value  >  _; $k)
-    | `Comparator.greater_equal => `(c0_cont% $l:c0_value  >= _; $k)
+    | `Comparator.less          =>
+      `(c0_cont% $l:c0_value  <  _
+                 $k)
+    | `Comparator.less_equal    =>
+      `(c0_cont% $l:c0_value  <= _
+                 $k)
+    | `Comparator.greater       =>
+      `(c0_cont% $l:c0_value  >  _
+                 $k)
+    | `Comparator.greater_equal =>
+      `(c0_cont% $l:c0_value  >= _
+                 $k)
     | _ => throw ()
   | _, _ => throw ()
 | _ => throw ()
@@ -406,7 +503,9 @@ def unexpandContOr : Lean.PrettyPrinter.Unexpander
 def unexpandContStmt : Lean.PrettyPrinter.Unexpander
 | `($_ >>c0_stmt| $s << $k) =>
   match k with
-  | `(c0_cont% $k) => `(c0_cont% $s:c0_stmt; $k)
+  | `(c0_cont% $k) =>
+    `(c0_cont% $s:c0_stmt;
+               $k)
   | _ => throw ()
 | _ => throw ()
 
@@ -414,7 +513,9 @@ def unexpandContStmt : Lean.PrettyPrinter.Unexpander
 def unexpandContAssn₁ : Lean.PrettyPrinter.Unexpander
 | `($_ >>c0_expr| $e << $k) =>
   match k with
-  | `(c0_cont% $k) => `(c0_cont% _ = $e; $k)
+  | `(c0_cont% $k) =>
+    `(c0_cont% _ = $e;
+               $k)
   | _ => throw ()
 | _ => throw ()
 
@@ -422,7 +523,9 @@ def unexpandContAssn₁ : Lean.PrettyPrinter.Unexpander
 def unexpandContAssnVar : Lean.PrettyPrinter.Unexpander
 | `($_ $x $k) =>
   match x, k with
-  | `(c0_symbol% $x), `(c0_cont% $k) => `(c0_cont% $x:c0_symbol = _; $k)
+  | `(c0_symbol% $x), `(c0_cont% $k) =>
+    `(c0_cont% $x:c0_symbol = _;
+               $k)
   | _, _ => throw ()
 | _ => throw ()
 
@@ -434,7 +537,9 @@ def unexpandContReturn : Lean.PrettyPrinter.Unexpander
 def unexpandContAssert : Lean.PrettyPrinter.Unexpander
 | `($_ $k) =>
   match k with
-  | `(c0_cont% $k) => `(c0_cont% assert(_); $k)
+  | `(c0_cont% $k) =>
+    `(c0_cont% assert(_);
+               $k)
   | _ => throw ()
 | _ => throw ()
 
@@ -442,7 +547,9 @@ def unexpandContAssert : Lean.PrettyPrinter.Unexpander
 def unexpandContError : Lean.PrettyPrinter.Unexpander
 | `($_ $k) =>
   match k with
-  | `(c0_cont% $k) => `(c0_cont% error(_); $k)
+  | `(c0_cont% $k) =>
+    `(c0_cont% error(_);
+               $k)
   | _ => throw ()
 | _ => throw ()
 
@@ -450,7 +557,9 @@ def unexpandContError : Lean.PrettyPrinter.Unexpander
 def unexpandContDiscard : Lean.PrettyPrinter.Unexpander
 | `($_ $k) =>
   match k with
-  | `(c0_cont% $k) => `(c0_cont% discard; $k)
+  | `(c0_cont% $k) =>
+    `(c0_cont% discard;
+               $k)
   | _ => throw ()
 | _ => throw ()
 
@@ -495,8 +604,26 @@ def unexpandStateMk : Lean.PrettyPrinter.Unexpander
 | `($_ $H $S $η $r) =>
   match η, r with
   | `(c0_environment[$η]), `(c0_dynres% $r) =>
-    `($H; $S; [ $η:c0_environment ] |= $r:c0_dyn_result)
-  | _, `(c0_dynres% $r) => `($H; $S; $η |= $r:c0_dyn_result)
-  | `(c0_environment[$η]), _ => `($H; $S; [ $η:c0_environment ] |= $r:term)
-  | _, _ => `($H; $S; $η |= $r:term)
+    `(c0_state% $H:term; $S; [ $η:c0_environment ] |= $r:c0_dyn_result)
+  | _, `(c0_dynres% $r) =>
+    `(c0_state% $H:term; $S; $η |= $r:c0_dyn_result)
+  | `(c0_environment[$η]), _ =>
+    `(c0_state% $H:term; $S; [ $η:c0_environment ] |= $r:term)
+  | _, _ => `(c0_state% $H:term; $S; $η |= $r:term)
+| _ => throw ()
+
+@[app_unexpander Step]
+def unexpandStep : Lean.PrettyPrinter.Unexpander
+| `($_ $s₀ $s₁) =>
+  match s₀, s₁ with
+  | `(c0_state% $s₀), `(c0_state% $s₁) => `($s₀:c0_state ==> $s₁)
+  | _, _ => throw ()
+| _ => throw ()
+
+@[app_unexpander Steps]
+def unexpandSteps : Lean.PrettyPrinter.Unexpander
+| `($_ $s₀ $s₁) =>
+  match s₀, s₁ with
+  | `(c0_state% $s₀), `(c0_state% $s₁) => `($s₀:c0_state ==>* $s₁)
+  | _, _ => throw ()
 | _ => throw ()

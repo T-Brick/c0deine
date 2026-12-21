@@ -120,7 +120,15 @@ c0_theorem test : prove "main" in prog₁ := by
   c0_exec_stmt
   c0_eval_expr
   c0_exec_stmt
-  c0_eval_expr
+  c0_step_expr
+  c0_step_expr
+  c0_step_expr
+  c0_step_expr
+  c0_step_expr
+  c0_step_expr
+  c0_step_expr
+  c0_step_expr
+  c0_step_expr
   c0_exec_stmt
   case assert_annotation => c0_eval_expr
   c0_exec_stmt
