@@ -101,13 +101,13 @@ from experimental (i.e. it is somewhat usable).
 	- [ ] Functions in annotations terminate and are pure
 		- `∀ H, S, η, k.(∃ v.(H; S; η ⊨ᵖ f(args) ▷ k ==>* H; S; η ⊨ᵖ v ◁ k))`
 	- [ ] Weakening: `⊨ᵖ → ⊨`
-- [ ] General theorems for reasoning about variables (is this needed?)
+- [ ] Soundness/reflection theorems
   - e.g. `η ⊨ x == v ==>* η ⊨ true` → `η(x) = v`
 
 ### Interface
 - [ ] Split the `c0_theorem` and `prove x in y` syntax
-- [ ] Add the function arguments to the theorem
-- [ ] Add function requires to theorem
+- [x] Add the function arguments to the theorem
+- [x] Add function requires to theorem
 - [ ] Add function ensures to theorem
 
 ### Tactics

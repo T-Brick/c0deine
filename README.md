@@ -6,7 +6,7 @@ You can try it out in your browser at
 supports targeting WebAssembly.
 
 There is now an experimental interface for writing proofs about C0 code! More
-information can be found in [proof.md](proof.md).
+information can be found in [proofs.md](proofs.md).
 
 Information about the source languages and standard libraries can be found in
 [langs](langs.md).
