@@ -177,7 +177,6 @@ elab "c0_step_stmt_core" : tactic =>
     | .nop k => std_nop
     | .res i => throwError "TODO: implement res"
 
-open Qq in
 elab "c0_step_meta" : tactic =>
   withMainContext do
     split_steps true fun _ => do
@@ -192,6 +191,20 @@ elab "c0_step_meta" : tactic =>
     | .nop _ => std_nop
     | .res _ => throwError "TODO: implement res"
 
+def mkAssertion
+    (H : Q(Pst.Dynamics.Heap))
+    (S : Q(List Pst.Dynamics.StackFrame))
+    (η : Q(Pst.Dynamics.Environment))
+    (e : Q(Pst.Expr))
+    (isTrue := true)
+    : Q(Prop) :=
+  let result : Q(Pst.Dynamics.Value) := if isTrue then q(.true) else q(.false)
+  q(∀ k : Pst.Dynamics.Cont .val,
+    Pst.Dynamics.Steps
+      (Pst.Dynamics.State.mk $H $S $η (Pst.Dynamics.DynResult.eval $e k))
+      (Pst.Dynamics.State.mk $H $S $η (Pst.Dynamics.DynResult.val $result k))
+  )
+
 elab "c0_assert" n:ident : tactic =>
   withMainContext do
     let goalTag ← (← getMainGoal).getTag
@@ -203,11 +216,7 @@ elab "c0_assert" n:ident : tactic =>
         std_stmt -- step past the annotation, then add the goal
         let e ← texpr_to_expr te
         let { H₀, S₀, η₀, .. } := stepData
-        let steps : Q(Prop) := q(∀ k : Pst.Dynamics.Cont .val,
-          Pst.Dynamics.Steps
-            (Pst.Dynamics.State.mk $H₀ $S₀ $η₀ (Pst.Dynamics.DynResult.eval $e k))
-            (Pst.Dynamics.State.mk $H₀ $S₀ $η₀ (Pst.Dynamics.DynResult.val .true k))
-        )
+        let steps := mkAssertion H₀ S₀ η₀ e
         let name := n.getId
         let newGoalMVar ←
           Meta.mkFreshExprSyntheticOpaqueMVar steps (tag := goalTag ++ `assert)

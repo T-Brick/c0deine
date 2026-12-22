@@ -104,8 +104,8 @@ scoped syntax "(" c0_state ")" : c0_state
 scoped syntax "c0_state% " c0_state : term
 
 declare_syntax_cat c0_dyn_semantics
-scoped syntax:50 c0_state:51 ppSpace ppRealFill("==>" ppHardSpace c0_state:51) : c0_dyn_semantics
-scoped syntax:50 c0_state:51 ppSpace ppRealFill("==>*" ppHardSpace c0_state:51) : c0_dyn_semantics
+scoped syntax:50 c0_state:51 ppDedent(ppLine ppRealFill("==>" ppHardSpace c0_state:51)) : c0_dyn_semantics
+scoped syntax:50 c0_state:51 ppDedent(ppLine ppRealFill("==>*" ppHardSpace c0_state:51)) : c0_dyn_semantics
 scoped syntax:50 c0_dyn_semantics : term
 
 macro_rules
@@ -129,6 +129,7 @@ macro_rules
 
 macro_rules
 | `(c0_cont% ($k:c0_cont)) => `(c0_cont% $k)
+| `(c0_cont% ($t:term))    => `($t)
 | `(c0_cont% $t:term)      => `($t)
 | `(c0_cont% ·)            => `(Cont.nil)
 | `(c0_cont% - _; $k:c0_cont)      => `(Cont.unop_int  UnOp.Int.neg  (c0_cont% $k:c0_cont))
@@ -595,7 +596,7 @@ def unexpandDynResultVal : Lean.PrettyPrinter.Unexpander
 | `($_ $v $k) =>
   match v, k with
   | `(c0_value% $v), `(c0_cont% $k) => `(c0_dynres% $v:c0_value ◁ $k)
-  | `(c0_value% $v), _ => `(c0_dynres% $v:c0_value ◁ ($k:term))
+  | `(c0_value% $v), _ => `(c0_dynres% $v:c0_value ◁ $k:term)
   | _, _ => throw ()
 | _ => throw ()
 

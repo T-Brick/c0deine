@@ -25,7 +25,7 @@ def parse_tc! (prog : String) : Tst.Prog × Context.State :=
   | none => panic! "Could not typecheck program!"
   | some res => res
 
-open Lean Elab Command Term Meta C0deine.Pst.Dynamics.Notation
+open Lean Elab Command Term Meta Qq
 
 def _root_.Except.get! [Inhabited α] [ToString ε] : Except ε α → α
 | .ok a => a
@@ -34,12 +34,13 @@ def _root_.Except.get! [Inhabited α] [ToString ε] : Except ε α → α
 def toTst! (Γ : Tst.FCtx) (stmts : List Pst.Stmt) : List (Tst.Stmt Δ Γ ρ) :=
   stmts.mapM (Pst.Stmt.toTst Γ) |>.get!
 
-open Qq Lean.Elab.Tactic in
+open Lean.Elab.Tactic in
 elab "c0_init_proof" f:term : tactic => do
   withMainContext do
     let func ← do
       let func ← Term.elabTerm f (some q(String))
       unsafe evalExpr (String) (q(String)) func
+    -- tactic.hygienic := false → intros uses good binder names/not anon
     evalTactic (← `(tactic| set_option tactic.hygienic false in intros))
     evalTactic (← `(tactic| constructor))
     evalTactic (← `(tactic| apply Exists.intro {}))
@@ -60,7 +61,6 @@ elab "c0_init_proof" f:term : tactic => do
     let prunedGoals := goals.dropLast
     setGoals prunedGoals
 
-open Qq in
 def mkEnvironment
     (params : Array (Typ.Typed Symbol × Expr))
     : MetaM Q(Pst.Dynamics.Environment) := do
@@ -82,7 +82,6 @@ def mkEnvironment
     | _ => throwError s!"mkEnvironment: type {τ} not implemented"
   ) q(Pst.Dynamics.Environment.empty)
 
-open Qq in
 def c0TypeToLeanExpr : Typ → Q(Type)
   | .prim .int => q(_root_.Int32)
   | .prim .char => q(Char)
@@ -91,7 +90,6 @@ def c0TypeToLeanExpr : Typ → Q(Type)
   | .mem _ => q(Address) -- todo double check these
   | .any => q(Address)
 
-open Qq in
 def mkProofGoalTerm (f p : TSyntax `term) : CommandElabM Term := do
   let prog_string ← liftTermElabM do
     let prog ← Term.elabTerm p (some q(String))
@@ -114,18 +112,29 @@ def mkProofGoalTerm (f p : TSyntax `term) : CommandElabM Term := do
         )
 
     liftTermElabM do
-      withLocalDecls params fun fvars => do
-        let η ← mkEnvironment <| func.params.toArray.zip fvars
-        let bodyPst : Q(List Pst.Stmt) := toExpr body
-        let steps : Q(Prop) := q(∃ H' S' η' result,
-          Pst.Dynamics.Steps
-            (Pst.Dynamics.State.mk {} {} $η
-              (Pst.Dynamics.DynResult.nop (Cont.consStmtList .nil ($bodyPst)))
-            )
-            (Pst.Dynamics.State.mk H' S' η' (Pst.Dynamics.DynResult.res result))
-        )
-        let goal ← mkForallFVars fvars steps
-        return ← Lean.PrettyPrinter.delab goal
+    withOptions (pp.piBinderNames.set · .true) do -- so intros gives good names
+    withLocalDecls params fun fvars => do
+      let H : Q(Heap) := q({})
+      let S : Q(List StackFrame) := q({})
+      let η ← mkEnvironment <| func.params.toArray.zip fvars
+      let bodyPst : Q(List Pst.Stmt) := toExpr body
+      let body : Q(Prop) := q(∃ H' S' η' result,
+        Pst.Dynamics.Steps
+          (Pst.Dynamics.State.mk $H $S $η
+            (Pst.Dynamics.DynResult.nop (Cont.consStmtList .nil ($bodyPst)))
+          )
+          (Pst.Dynamics.State.mk H' S' η' (Pst.Dynamics.DynResult.res result))
+      )
+      let (bodyWithReq, _) :=
+        func.annos.foldl (init := (body, 0)) fun (acc, c) anno =>
+          match anno with
+          | .requires ⟨_, e⟩ =>
+            let req := mkAssertion H S η q($e)
+            let name := Name.mkSimple s!"requires{c.toSubscriptString}"
+            ⟨ (Expr.forallE name req acc .default), c + 1 ⟩
+          | _ => ⟨acc, c⟩
+      let goal ← mkForallFVars fvars bodyWithReq
+      return ← Lean.PrettyPrinter.delab goal
 
 elab "c0_theorem" n:declId ":" "prove" f:term "in" p:term ":= " " by " tacs:tacticSeq : command => do
   let goal ← mkProofGoalTerm f p
@@ -193,6 +202,7 @@ int mult(int x, int y)
   int res = 0;
   while (k < y)
   //@loop_invariant res == k * x;
+  //@loop_invariant k <= y;
   {
     res = res + x;
     k = k + 1;
