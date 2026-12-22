@@ -40,6 +40,7 @@ elab "c0_init_proof" f:term : tactic => do
     let func ← do
       let func ← Term.elabTerm f (some q(String))
       unsafe evalExpr (String) (q(String)) func
+    evalTactic (← `(tactic| set_option tactic.hygienic false in intros))
     evalTactic (← `(tactic| constructor))
     evalTactic (← `(tactic| apply Exists.intro {}))
     evalTactic (← `(tactic| constructor))
@@ -60,7 +61,38 @@ elab "c0_init_proof" f:term : tactic => do
     setGoals prunedGoals
 
 open Qq in
-def elab_program_info (f p : TSyntax `term) : CommandElabM Term := do
+def mkEnvironment
+    (params : Array (Typ.Typed Symbol × Expr))
+    : MetaM Q(Pst.Dynamics.Environment) := do
+  params.foldlM (fun η (⟨τ, x⟩, e) => do
+    let x : Q(Symbol) := toExpr x
+    match τ with
+    | .prim .int =>
+      let n : Q(_root_.Int32) := e
+      return q(Pst.Dynamics.Environment.update $η $x (.num $n))
+    | .prim .char =>
+      let c : Q(Char) := e
+      return q(Pst.Dynamics.Environment.update $η $x (.char $c))
+    | .prim .string =>
+      let s : Q(String) := e
+      return q(Pst.Dynamics.Environment.update $η $x (.str $s))
+    | .prim .bool =>
+      let b : Q(Bool) := e
+      return q(Pst.Dynamics.Environment.update $η $x (Value.ofBool $b))
+    | _ => throwError s!"mkEnvironment: type {τ} not implemented"
+  ) q(Pst.Dynamics.Environment.empty)
+
+open Qq in
+def c0TypeToLeanExpr : Typ → Q(Type)
+  | .prim .int => q(_root_.Int32)
+  | .prim .char => q(Char)
+  | .prim .string => q(String)
+  | .prim .bool => q(Bool)
+  | .mem _ => q(Address) -- todo double check these
+  | .any => q(Address)
+
+open Qq in
+def mkProofGoalTerm (f p : TSyntax `term) : CommandElabM Term := do
   let prog_string ← liftTermElabM do
     let prog ← Term.elabTerm p (some q(String))
     unsafe evalExpr (String) (q(String)) prog
@@ -72,16 +104,33 @@ def elab_program_info (f p : TSyntax `term) : CommandElabM Term := do
   match prog.findFuncDef (ctx.symbolCache.get! func) with
   | none => throwError s!"Could not find function {func} in {prog}"
   | some ⟨_, fdef⟩ =>
+    let func := (Pst.FDef.ofTst fdef)
+    let body := func.body
+    let params :=
+      func.params.toArray.map fun ⟨τ, x⟩ =>
+        ( Name.mkSimple (toString x)
+        , BinderInfo.default
+        , fun _ : Array Expr => pure (c0TypeToLeanExpr τ)
+        )
+
     liftTermElabM do
-      let pst := (Pst.FDef.ofTst fdef).body
-      return ← Lean.PrettyPrinter.delab (Lean.toExpr pst)
+      withLocalDecls params fun fvars => do
+        let η ← mkEnvironment <| func.params.toArray.zip fvars
+        let bodyPst : Q(List Pst.Stmt) := toExpr body
+        let steps : Q(Prop) := q(∃ H' S' η' result,
+          Pst.Dynamics.Steps
+            (Pst.Dynamics.State.mk {} {} $η
+              (Pst.Dynamics.DynResult.nop (Cont.consStmtList .nil ($bodyPst)))
+            )
+            (Pst.Dynamics.State.mk H' S' η' (Pst.Dynamics.DynResult.res result))
+        )
+        let goal ← mkForallFVars fvars steps
+        return ← Lean.PrettyPrinter.delab goal
 
 elab "c0_theorem" n:declId ":" "prove" f:term "in" p:term ":= " " by " tacs:tacticSeq : command => do
-  let bodyPst ← elab_program_info f p
+  let goal ← mkProofGoalTerm f p
   let cmd ← `(
-    theorem $n : ∃ H S η result,
-           ({}; {}; c0_environment[] ⊨ .nop (Cont.consStmtList .nil ($bodyPst)))
-      ==>* (H; S; η ⊨ (.res result)) := (by
+    theorem $n : $goal := (by
       c0_init_proof ($f)
       skip
       ($tacs:tacticSeq)
@@ -90,11 +139,9 @@ elab "c0_theorem" n:declId ":" "prove" f:term "in" p:term ":= " " by " tacs:tact
   elabCommand cmd
 
 elab "c0_example " ":" "prove" f:term "in" p:term ":= " " by " tacs:tacticSeq : command => do
-  let bodyPst ← elab_program_info f p
+  let goal ← mkProofGoalTerm f p
   let cmd ← `(
-    example : ∃ H S η result,
-           ({}; {}; c0_environment[] ⊨ .nop (Cont.consStmtList .nil ($bodyPst)))
-      ==>* (H; S; η ⊨ (.res result)) := (by
+    example : $goal := (by
       c0_init_proof ($f)
       skip
       ($tacs:tacticSeq)

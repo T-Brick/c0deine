@@ -10,11 +10,9 @@ namespace C0deine.Pst.Dynamics.Notation
 open C0deine.Pst.Notation
 
 declare_syntax_cat c0_value
-scoped syntax term : c0_value
 scoped syntax num : c0_value
 scoped syntax Lean.Parser.charLit : c0_value
 scoped syntax str : c0_value
-scoped syntax c0_symbol : c0_value
 scoped syntax "true" : c0_value
 scoped syntax "false" : c0_value
 scoped syntax "null" : c0_value
@@ -22,7 +20,11 @@ scoped syntax "nothing" : c0_value
 -- todo address
 -- todo struct
 -- todo arr
-syntax "c0_value% " c0_value  : term
+scoped syntax "num"    ppHardSpace term : c0_value
+scoped syntax "char"   ppHardSpace term : c0_value
+scoped syntax "string" ppHardSpace term : c0_value
+scoped syntax "bool"   ppHardSpace term : c0_value
+scoped syntax "c0_value% " c0_value  : term
 
 declare_syntax_cat c0_binding
 declare_syntax_cat c0_environment
@@ -107,19 +109,23 @@ scoped syntax:50 c0_state:51 ppSpace ppRealFill("==>*" ppHardSpace c0_state:51) 
 scoped syntax:50 c0_dyn_semantics : term
 
 macro_rules
-| `(c0_value% $t:term)      => `($t)
-| `(c0_value% $n:num)       => `(Value.num $n)
-| `(c0_value% $c:char)      => `(Value.char $c)
-| `(c0_value% $s:str)       => `(Value.str $s)
-| `(c0_value% $x:c0_symbol) => `(Value.var (c0_symbol% $x))
-| `(c0_value% true)         => `(Value.true)
-| `(c0_value% false)        => `(Value.false)
-| `(c0_value% nothing)      => `(Value.nothing)
+| `(c0_value% $n:num)         => `(Value.num $n)
+| `(c0_value% $c:char)        => `(Value.char $c)
+| `(c0_value% $s:str)         => `(Value.str $s)
+| `(c0_value% true)           => `(Value.true)
+| `(c0_value% false)          => `(Value.false)
+| `(c0_value% nothing)        => `(Value.nothing)
+| `(c0_value% num $t:term)    => `(Value.num $t)
+| `(c0_value% char $t:term)   => `(Value.char $t)
+| `(c0_value% string $t:term) => `(Value.str $t)
+| `(c0_value% bool $t:term)   => `(Value.ofBool $t)
 
 macro_rules
-| `(c0_environment[ ]) => `(Environment.empty)
+| `(c0_environment[ ]) => `(Pst.Dynamics.Environment.empty)
+| `(c0_environment[ $x:c0_symbol ↦ $v:c0_value ]) =>
+  `(Pst.Dynamics.Environment.update (Pst.Dynamics.Environment.empty) (c0_symbol% $x) (c0_value% $v))
 | `(c0_environment[ $x:c0_symbol ↦ $v:c0_value; $bs;* ]) =>
-  `(Environment.update (c0_environment[ $bs:c0_binding;* ]) (c0_symbol% $x) (c0_value% $v))
+  `(Pst.Dynamics.Environment.update (c0_environment[ $bs:c0_binding;* ]) (c0_symbol% $x) (c0_value% $v))
 
 macro_rules
 | `(c0_cont% ($k:c0_cont)) => `(c0_cont% $k)
@@ -199,8 +205,14 @@ macro_rules
 | `(c0_dynres% \result = $v:c0_value) => `(DynResult.res (c0_value% $v))
 
 macro_rules
-| `(c0_state% $H:term; $S; $η ⊨ $r:c0_dyn_result) => `(State.mk $H $S $η (c0_dynres% $r))
-| `(c0_state% $H:term; $S; $η ⊨ $r:term) => `(State.mk $H $S $η $r)
+| `(c0_state% $H:term; $S; [ $η:c0_environment ]  ⊨ $r:c0_dyn_result) =>
+  `(State.mk $H $S (c0_environment[ $η ]) (c0_dynres% $r))
+| `(c0_state% $H:term; $S; $η ⊨ $r:c0_dyn_result) =>
+  `(State.mk $H $S $η (c0_dynres% $r))
+| `(c0_state% $H:term; $S; [ $η:c0_environment ] ⊨ $r:term) =>
+  `(State.mk $H $S (c0_environment[ $η ]) $r)
+| `(c0_state% $H:term; $S; $η ⊨ $r:term) =>
+  `(State.mk $H $S $η $r)
 | `(c0_state% ($s:c0_state)) => `(c0_state% $s)
 
 macro_rules
@@ -213,17 +225,20 @@ macro_rules
 
 @[app_unexpander Value.num]
 def unexpandValueNum : Lean.PrettyPrinter.Unexpander
-| `($_ $x:num) => `(c0_value% $x:num)
+| `($_ $x:num)  => `(c0_value% $x:num)
+| `($_ $t:term) => `(c0_value% num $t:term)
 | _ => throw ()
 
 @[app_unexpander Value.char]
 def unexpandValueChar : Lean.PrettyPrinter.Unexpander
 | `($_ $c:char) => `(c0_value% $c:char)
+| `($_ $t:term) => `(c0_value% char $t:term)
 | _ => throw ()
 
 @[app_unexpander Value.str]
 def unexpandValueStr : Lean.PrettyPrinter.Unexpander
 | `($_ $s:str) => `(c0_value% $s:str)
+| `($_ $t:term) => `(c0_value% string $t:term)
 | _ => throw ()
 
 @[app_unexpander Value.true]
@@ -235,8 +250,13 @@ def unexpandValueFalse : Lean.PrettyPrinter.Unexpander
 | `($_) => `(c0_value% false)
 
 @[app_unexpander Value.nothing]
-def unexpandExprNull : Lean.PrettyPrinter.Unexpander
+def unexpandValueNothing : Lean.PrettyPrinter.Unexpander
 | `($_) => `(c0_value% nothing)
+
+@[app_unexpander Value.ofBool]
+def unexpandValueOfBool : Lean.PrettyPrinter.Unexpander
+| `($_ $t:term) => `(c0_value% bool $t:term)
+| _ => throw ()
 
 /-
   Environment unexpanders
@@ -250,7 +270,7 @@ def unexpandEnvironmentUpdate : Lean.PrettyPrinter.Unexpander
 | `($_ $η $x $v) =>
   match η, x, v with
   | `(c0_environment[ ]), `(c0_symbol% $x), `(c0_value% $v) =>
-    `(c0_environment[ $x:c0_symbol ↦ $v ])
+    `(c0_environment[ $x:c0_symbol ↦ $v:c0_value ])
   | `(c0_environment[ $η:c0_binding;* ]), `(c0_symbol% $x), `(c0_value% $v) =>
     `(c0_environment[ $x:c0_symbol ↦ $v ; $η:c0_binding;* ])
   | _, _, _ => throw ()
@@ -608,7 +628,7 @@ def unexpandDynResultRes : Lean.PrettyPrinter.Unexpander
 | `($_ $v) =>
   match v with
   | `(c0_value% $v) => `(c0_dynres% \result = $v)
-  | _ => `(c0_dynres% \result = $v:term)
+  | _ => throw ()
 | _ => throw ()
 
 @[app_unexpander State.mk]

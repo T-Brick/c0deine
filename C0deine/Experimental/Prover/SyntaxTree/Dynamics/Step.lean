@@ -36,6 +36,10 @@ inductive Value
 | arr : List Value → Value
 deriving Inhabited
 
+def Value.ofBool : Bool → Value
+  | .true => .true
+  | .false => .false
+
 inductive BinOp
 | int (op : BinOp.Int)
 | cmp (op : Comparator)
