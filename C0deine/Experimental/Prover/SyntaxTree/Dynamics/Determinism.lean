@@ -190,3 +190,27 @@ theorem Step.deterministic {s s₁ s₂ : State}
   case stmt.nop h₁ h₂  => exact absurd h₂ (Stmt.not_step_nop h₁)
   case nop.expr h₁ h₂  => exact absurd h₂ (Nop.not_step_expr h₁)
   case nop.stmt h₁ h₂  => exact absurd h₂ (Nop.not_step_stmt h₁)
+
+theorem StepsN.deterministic {s s₁ s₂ : State}
+    (h₁ : StepsN n s s₁)
+    (h₂ : StepsN m s s₂)
+    (eq: n = m)
+    : s₁ = s₂ := by
+  rw [eq] at h₁
+  induction m generalizing n s₁ s₂ with
+  | zero => rw [StepsN] at h₁ h₂; rw [←h₁, h₂]
+  | succ m ih =>
+    match m with
+    | 0 =>
+      rw [StepsN] at h₁ h₂
+      exact Step.deterministic h₁ h₂
+    | m + 1 =>
+      rw [StepsN] at h₁ h₂
+      case x_1 =>
+        simp only [Nat.add_eq_zero_iff, one_ne_zero, and_false, imp_self]
+      case x_1 =>
+        simp only [Nat.add_eq_zero_iff, one_ne_zero, and_false, imp_self]
+      let ⟨_, h₁⟩ := h₁
+      let ⟨_, h₂⟩ := h₂
+      rw [ih h₁.left h₂.left (by rfl)] at h₁
+      exact Step.deterministic h₁.right h₂.right
