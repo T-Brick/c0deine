@@ -165,8 +165,6 @@ elab "c0_step_stmt_core" : tactic =>
       | ~q(.val), ~q(.assn_var $x _) =>
         std_stmt
         assignment_cleanup x
-      | ~q(.val), ~q(.return) =>
-        evalTactic (← `(tactic| apply Pst.Dynamics.Step.ret))
       | _ => std_stmt
     | .eval e k => throwError "Stepping stmt does not support eval"
     | .exec s k =>

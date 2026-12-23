@@ -541,28 +541,28 @@ inductive Step.Stmt : State → State → Prop
          (H; S; (η.update x v) |= .nop K)
 | assn_addr_eq₁
   : Stmt (H; S; η |= .exec (.assign lv e) K)
-         (H; S; (η.update x v) |= .eval lv.data.toExpr (.assn₁ e.data K))
-| assn_addr_eq₂
+         (H; S; η |= .eval lv.data.toExpr (.assn₁ e.data K))
+| assn_addr_eq₂ -- todo should the null check be here instead
   : Stmt (H; S; η |= .val (.addr a) (.assn₁ e K))
          (H; S; η |= .eval e (.assn₂ a K))
 | assn_addr_eq_val
   : Stmt (H; S; η |= .val v (.assn₂ (.ref a) K))
          ((H.update a v); S; η |= .nop K)
-| assn_addr_null
+| assn_addr_null -- todo should this null check be moved?
   : Stmt (H; S; η |= .val v (.assn₂ .null K))
          (H; S; η |= .exn .memory)
 | assn_var_op
   : Stmt (H; S; η |= .exec (.asnop ⟨_, .var x⟩ op e) K)
          (H; S; η |= .eval (.var x) (.binop_int₁ op e.data
                                         (.assn_var x K)))
-| assn_addr_op_val
-  : H.find a = .inl (.num da)
-  → Stmt (H; S; η |= .val (.num c) (.assn₂ a K))
-         (H; S; η |= .eval (.binop_int op ⟨_, .num da⟩ ⟨_, .num c⟩) K)
-| assn_addr_op_exn
-  : H.find a = .inr exn
-  → Stmt (H; S; η |= .val (.num c) (.assn₂ a K))
-         (H; S; η |= .exn exn)
+-- | assn_addr_op_val
+  -- : H.find a = .inl (.num da)
+  -- → Stmt (H; S; η |= .val (.num c) (.assn₂ a K))
+        --  (H; S; η |= .eval (.binop_int op ⟨_, .num da⟩ ⟨_, .num c⟩) K)
+-- | assn_addr_op_exn
+  -- : H.find a = .inr exn
+  -- → Stmt (H; S; η |= .val (.num c) (.assn₂ a K))
+        --  (H; S; η |= .exn exn)
 | exp₁
   : Stmt (H; S; η |= .exec (.expr e) K)
          (H; S; η |= .eval e.data (.discard K))
@@ -625,7 +625,6 @@ inductive Step : State → State → Prop
 | expr : Step.Expr s₁ s₂ → Step s₁ s₂
 | stmt : Step.Stmt s₁ s₂ → Step s₁ s₂
 | nop : Step.Nop s₁ s₂ → Step s₁ s₂
-| ret : Step (H; S; η |= .val (.num n) .return) (H; S; η |= .res n)
 
 def StepsN : Nat → State → State → Prop
   | 0   => fun s₁ s₂ => s₁ = s₂
