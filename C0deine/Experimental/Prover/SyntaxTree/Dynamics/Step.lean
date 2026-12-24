@@ -158,7 +158,6 @@ def empty : Environment := fun _ => .none
 instance : Inhabited Environment := ⟨empty⟩
 instance : EmptyCollection Environment := ⟨empty⟩
 
-
 def update (η : Environment) (x : Symbol) (v : Value) : Environment :=
   Function.update η x v
 
@@ -273,6 +272,10 @@ structure State where
   r : DynResult
 
 local notation:50 H:51 " ; " S:51 " ; " η:51 " |= " r:51 => State.mk H S η r
+
+inductive State.Final : State → Prop
+| res : ∀ H η x, Final (H; [ ]; η |= .res x)
+| exn : ∀ H η e, Final (H; [ ]; η |= .exn e)
 
 -- open Typ.Notation in
 -- inductive Step.App : State → State → Prop

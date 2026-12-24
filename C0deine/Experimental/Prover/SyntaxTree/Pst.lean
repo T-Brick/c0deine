@@ -36,6 +36,14 @@ inductive Expr
 | length : Typed Expr → Expr
 deriving Inhabited, Lean.ToExpr
 
+inductive IsValue : Expr → Prop
+| num : IsValue (.num n)
+| char : IsValue (.char c)
+| str : IsValue (.str s)
+| «true» : IsValue (.true)
+| «false» : IsValue (.false)
+| null : IsValue (.null)
+
 inductive LValue
 | var : Symbol → LValue
 | dot : Typed LValue → Symbol → LValue
