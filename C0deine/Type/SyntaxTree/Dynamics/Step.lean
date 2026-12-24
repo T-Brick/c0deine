@@ -46,6 +46,10 @@ inductive Value
 | arr : List Value → Value
 deriving Inhabited
 
+def Value.ofBool : Bool → Value
+  | .true => .true
+  | .false => .false
+
 inductive BinOp
 | int (op : BinOp.Int)
 | cmp (op : Comparator)
@@ -112,16 +116,16 @@ inductive Cont : Cont.Res → Type
   : τ = (bool) → Expr Δ Γ τ → Cont .val → Cont .val
 | ternop                                                   -- _ ? e₁ : e₂
   : Expr Δ Γ τ → Expr Δ Γ τ' → Cont .val → Cont .val
-| app                                                      -- f(vs,_,es)
-  : (f : Symbol)
-  → (arity : Nat)
-  → (vs : List Value)
-  → (τs : Fin arity → Typ)
-  → (args : (i : Fin arity) → Expr Δ Γ (τs i))
-  → (next_arg : Nat)
-  → next_arg ≤ arity
-  → Cont .val
-  → Cont .val
+-- | app                                                      -- f(vs,_,es)
+--   : (f : Symbol)
+--   → (arity : Nat)
+--   → (vs : List Value)
+--   → (τs : Fin arity → Typ)
+--   → (args : (i : Fin arity) → Expr Δ Γ (τs i))
+--   → (next_arg : Nat)
+--   → next_arg ≤ arity
+--   → Cont .val
+--   → Cont .val
 | alloc_arr  : Typ → Cont .val → Cont .val                 -- alloc_array(τ,_)
 | dot        : Symbol → Cont .addr → Cont .addr            -- &(_.f)
 | deref      : Cont .val → Cont .addr                      -- *_
@@ -167,7 +171,6 @@ def empty : Environment := fun _ => .none
 instance : Inhabited Environment := ⟨empty⟩
 instance : EmptyCollection Environment := ⟨empty⟩
 
-
 def update (η : Environment) (x : Symbol) (v : Value) : Environment :=
   Function.update η x v
 
@@ -182,7 +185,15 @@ def ofLists (params : List (Typ.Typed Symbol))
   List.zip params vargs
   |>.foldl (fun η (p, v) => η.update p.data v) Environment.empty
 
-instance : EmptyCollection Environment := ⟨empty⟩
+theorem update_comm {a b : Symbol} (h : a ≠ b) (v w : Value) (η : Environment)
+    : update (update η a v) b w = update (update η b w) a v := by
+  simp only [update]
+  exact Function.update_comm h v w η
+
+theorem update_idem (a : Symbol) (v w : Value) (η : Environment)
+    : update (update η a v) a w = update η a w := by
+  simp only [update]
+  exact Function.update_idem (a := a) v w η
 
 end Environment
 
@@ -275,144 +286,77 @@ structure State (p : Prog) where
 
 local notation:50 H:51 " ; " S:51 " ; " η:51 " |= " r:51 => State.mk H S η r
 
-
-open Typ.Notation in
-inductive Step.BinOp {p : Prog} : State p → State p → Prop
-| binop_int₁
-  : BinOp (H; S; η |= .eval (.binop_int hτ₁ hτ₂ hτ op e₁ e₂) K)
-          (H; S; η |= .eval e₁ (.binop_int₁ hτ₂ op e₂ K))
-| binop_int₂
-  : BinOp (H; S; η |= .val c₁ (.binop_int₁ hτ op e₂ K))
-          (H; S; η |= .eval e₂ (.binop_int₂ c₁ op K))
-| binop_int
-  : Step.BinOp.Int c₁ op c₂ (.inl v)
-  → BinOp (H; S; η |= .val c₂ (.binop_int₂ c₁ op K))
-          (H; S; η |= .val v K)
-| binop_int_exn
-  : Step.BinOp.Int c₁ op c₂ (.inr exn)
-  → BinOp (H; S; η |= .val c₂ (.binop_int₂ c₁ op K))
-          (H; S; η |= .exn exn)
-| binop_eq₁
-  : BinOp (H; S; η |= .eval (.binop_eq hτ op h₁ e₁ e₂ h₂ h₃) K)
-          (H; S; η |= .eval e₁ (.binop_eq₁ op e₂ K))
-| binop_eq₂
-  : BinOp (H; S; η |= .val c₁ (.binop_eq₁ op e₂ K))
-          (H; S; η |= .eval e₂ (.binop_eq₂ c₁ op K))
-| binop_eq
-  : Step.BinOp.Cmp c₁ op c₂ v
-  → BinOp (H; S; η |= .val c₂ (.binop_eq₂ c₁ op K))
-          (H; S; η |= .val v K)
-| binop_rel_int₁
-  : BinOp (H; S; η |= .eval (.binop_rel_int hτ₁ hτ₂ hτ op h e₁ e₂) K)
-          (H; S; η |= .eval e₁ (.binop_rel_int₁ hτ₂ op e₂ K))
-| binop_rel_int₂
-  : BinOp (H; S; η |= .val c₁ (.binop_rel_int₁ hτ op e₂ K))
-          (H; S; η |= .eval e₂ (.binop_rel_int₂ c₁ op K))
-| binop_rel_int
-  : Step.BinOp.Cmp c₁ op c₂ v
-  → BinOp (H; S; η |= .val c₂ (.binop_rel_int₂ c₁ op K))
-          (H; S; η |= .val v K)
-| binop_rel_char₁
-  : BinOp (H; S; η |= .eval (.binop_rel_char hτ₁ hτ₂ hτ op h e₁ e₂) K)
-          (H; S; η |= .eval e₁ (.binop_rel_char₁ hτ₂ op e₂ K))
-| binop_rel_char₂
-  : BinOp (H; S; η |= .val c₁ (.binop_rel_char₁ hτ op e₂ K))
-          (H; S; η |= .eval e₂ (.binop_rel_char₂ c₁ op K))
-| binop_rel_char
-  : Step.BinOp.Cmp c₁ op c₂ v
-  → BinOp (H; S; η |= .val c₂ (.binop_rel_char₂ c₁ op K))
-          (H; S; η |= .val v K)
-| and₁
-  : BinOp (H; S; η |= .eval (.binop_bool hτ₁ hτ₂ hτ .and e₁ e₂) K)
-          (H; S; η |= .eval e₁ (.and hτ₂ e₂ K))
-| and₂
-  : BinOp (H; S; η |= .val .true (.and hτ e₂ K))
-          (H; S; η |= .eval e₂ K)
-| and_sc
-  : BinOp (H; S; η |= .val .false (.and hτ e₂ K))
-          (H; S; η |= .val .false K)
-| or₁
-  : BinOp (H; S; η |= .eval (.binop_bool hτ₁ hτ₂ hτ .or e₁ e₂) K)
-          (H; S; η |= .eval e₁ (.or hτ₂ e₂ K))
-| or₂
-  : BinOp (H; S; η |= .val .false (.or hτ e₂ K))
-          (H; S; η |= .eval e₂ K)
-| or_sc
-  : BinOp (H; S; η |= .val .true (.or hτ e₂ K))
-          (H; S; η |= .val .true K)
-
-
-open Typ.Notation in
-inductive Step.App {p : Prog} : State p → State p → Prop
-| app_args
-  : {h : Γ.syms f = .some (.func stat)}
-  → {τs : Fin stat.type.arity → Typ}
-  → {eq : ∀ i, (stat.type.argTys i).equiv (τs i)}
-  → {args : (i : Fin stat.type.arity) → Expr Δ Γ (τs i)}
-  → (arg_length : stat.type.arity > 0)
-  → App (H; S; η |= .eval (.app f h τs eq args) K)
-        (H; S; η |=
-           .eval (args ⟨0, arg_length⟩)
-                 (.app f stat.type.arity .nil τs args 1 (by linarith) K)
-        )
-| app_args_cont
-  : (n_lt : n < arity)
-  → App (H; S; η |= .val v (.app f arity vargs τs args n h K))
-        (H; S; η |=
-           .eval (args ⟨n, n_lt⟩)
-                 (.app f arity (vargs ++ [v]) τs args (n + 1) (by linarith) K)
-        )
-| app_args_call
-  : {K : Cont Δ Γ .val}
-  → n = arity
-  → p.findFuncDef f = some fd
-  → App (H; S; η |= .val v (.app f arity vargs τs args n h K))
-        (H; (⟨Δ, Γ, η, K⟩::S); (Environment.ofLists fd.2.params vargs) |=
-           .exec_seq body .nil
-        )
-| app_args_extern_nonvoid
-  : p.findExternDecl f = some fd
-  → (H' : Heap)
-  → fd.2.ret = some τ
-  → TypeValue res τ
-  → App (H ; S; η |= .val v (.app f arity vargs τs args n h K))
-        (H'; S; η |= .val res K)
-| app_args_extern_void
-  : p.findExternDecl f = some fd
-  → (H' : Heap)
-  → fd.2.ret = none
-  → App (H ; S; η |= .val v (.app f arity vargs τs args n h K))
-        (H'; S; η |= .nop K)
-| app_unit_extern_nonvoid
-  : {h : Γ.syms f = .some (.func status)}
-  → {τs : Fin status.type.arity → Typ}
-  → {eq : ∀ i, (status.type.argTys i).equiv (τs i)}
-  → {args : (i : Fin status.type.arity) → Expr Δ Γ (τs i)}
-  → p.findExternDecl f = some fd
-  → (H' : Heap)
-  → TypeValue res status.type.retTy
-  → App (H ; S; η |= .eval (.app f h τs eq args) K)
-        (H'; S; η |= .val res K)
-| app_unit_extern_void
-  : {h : Γ.syms f = .some (.func status)}
-  → {τs : Fin status.type.arity → Typ}
-  → {eq : ∀ i, (status.type.argTys i).equiv (τs i)}
-  → {args : (i : Fin status.type.arity) → Expr Δ Γ (τs i)}
-  → status.type.arity = 0
-  → p.findExternDecl f = some fd
-  → (H' : Heap)
-  → fd.2.ret = none
-  → App (H ; S; η |= .eval (.app f h τs eq args) K)
-        (H'; S; η |= .nop K)
-| app_unit_call
-  : {h : Γ.syms f = .some (.func status)}
-  → {τs : Fin status.type.arity → Typ}
-  → {eq : ∀ i, (status.type.argTys i).equiv (τs i)}
-  → {args : (i : Fin status.type.arity) → Expr Δ Γ (τs i)}
-  → status.type.arity = 0
-  → p.findFuncDef f = some fd
-  → App (H; S; η |= .eval (.app f h τs eq args) K)
-        (H; (⟨Δ, Γ, η, K⟩ :: S); {} |= .exec_seq (fd.2.body).toList .nil)
+-- open Typ.Notation in
+-- inductive Step.App {p : Prog} : State p → State p → Prop
+-- | app_args
+--   : {h : Γ.syms f = .some (.func stat)}
+--   → {τs : Fin stat.type.arity → Typ}
+--   → {eq : ∀ i, (stat.type.argTys i).equiv (τs i)}
+--   → {args : (i : Fin stat.type.arity) → Expr Δ Γ (τs i)}
+--   → (arg_length : stat.type.arity > 0)
+--   → App (H; S; η |= .eval (.app f h τs eq args) K)
+--         (H; S; η |=
+--            .eval (args ⟨0, arg_length⟩)
+--                  (.app f stat.type.arity .nil τs args 1 (by linarith) K)
+--         )
+-- | app_args_cont
+--   : (n_lt : n < arity)
+--   → App (H; S; η |= .val v (.app f arity vargs τs args n h K))
+--         (H; S; η |=
+--            .eval (args ⟨n, n_lt⟩)
+--                  (.app f arity (vargs ++ [v]) τs args (n + 1) (by linarith) K)
+--         )
+-- | app_args_call
+--   : {K : Cont Δ Γ .val}
+--   → n = arity
+--   → p.findFuncDef f = some fd
+--   → App (H; S; η |= .val v (.app f arity vargs τs args n h K))
+--         (H; (⟨Δ, Γ, η, K⟩::S); (Environment.ofLists fd.2.params vargs) |=
+--            .exec_seq body .nil
+--         )
+-- | app_args_extern_nonvoid
+--   : p.findExternDecl f = some fd
+--   → (H' : Heap)
+--   → fd.2.ret = some τ
+--   → TypeValue res τ
+--   → App (H ; S; η |= .val v (.app f arity vargs τs args n h K))
+--         (H'; S; η |= .val res K)
+-- | app_args_extern_void
+--   : p.findExternDecl f = some fd
+--   → (H' : Heap)
+--   → fd.2.ret = none
+--   → App (H ; S; η |= .val v (.app f arity vargs τs args n h K))
+--         (H'; S; η |= .nop K)
+-- | app_unit_extern_nonvoid
+--   : {h : Γ.syms f = .some (.func status)}
+--   → {τs : Fin status.type.arity → Typ}
+--   → {eq : ∀ i, (status.type.argTys i).equiv (τs i)}
+--   → {args : (i : Fin status.type.arity) → Expr Δ Γ (τs i)}
+--   → p.findExternDecl f = some fd
+--   → (H' : Heap)
+--   → TypeValue res status.type.retTy
+--   → App (H ; S; η |= .eval (.app f h τs eq args) K)
+--         (H'; S; η |= .val res K)
+-- | app_unit_extern_void
+--   : {h : Γ.syms f = .some (.func status)}
+--   → {τs : Fin status.type.arity → Typ}
+--   → {eq : ∀ i, (status.type.argTys i).equiv (τs i)}
+--   → {args : (i : Fin status.type.arity) → Expr Δ Γ (τs i)}
+--   → status.type.arity = 0
+--   → p.findExternDecl f = some fd
+--   → (H' : Heap)
+--   → fd.2.ret = none
+--   → App (H ; S; η |= .eval (.app f h τs eq args) K)
+--         (H'; S; η |= .nop K)
+-- | app_unit_call
+--   : {h : Γ.syms f = .some (.func status)}
+--   → {τs : Fin status.type.arity → Typ}
+--   → {eq : ∀ i, (status.type.argTys i).equiv (τs i)}
+--   → {args : (i : Fin status.type.arity) → Expr Δ Γ (τs i)}
+--   → status.type.arity = 0
+--   → p.findFuncDef f = some fd
+--   → App (H; S; η |= .eval (.app f h τs eq args) K)
+--         (H; (⟨Δ, Γ, η, K⟩ :: S); {} |= .exec_seq (fd.2.body).toList .nil)
 
 
 open Typ.Notation in
@@ -449,7 +393,68 @@ inductive Step.Expr {p : Prog} : State p → State p → Prop
   : Step.UnOp (.bool op) c v
   → Expr (H; S; η |= .val c (.unop_bool op K))
          (H; S; η |= .val v K)
-| binop : Step.BinOp s₁ s₂ → Expr s₁ s₂
+| binop_int₁
+  : Expr (H; S; η |= .eval (.binop_int hτ₁ hτ₂ hτ op e₁ e₂) K)
+          (H; S; η |= .eval e₁ (.binop_int₁ hτ₂ op e₂ K))
+| binop_int₂
+  : Expr (H; S; η |= .val c₁ (.binop_int₁ hτ op e₂ K))
+          (H; S; η |= .eval e₂ (.binop_int₂ c₁ op K))
+| binop_int
+  : Step.BinOp.Int c₁ op c₂ (.inl v)
+  → Expr (H; S; η |= .val c₂ (.binop_int₂ c₁ op K))
+          (H; S; η |= .val v K)
+| binop_int_exn
+  : Step.BinOp.Int c₁ op c₂ (.inr exn)
+  → Expr (H; S; η |= .val c₂ (.binop_int₂ c₁ op K))
+          (H; S; η |= .exn exn)
+| binop_eq₁
+  : Expr (H; S; η |= .eval (.binop_eq hτ op h₁ e₁ e₂ h₂ h₃) K)
+          (H; S; η |= .eval e₁ (.binop_eq₁ op e₂ K))
+| binop_eq₂
+  : Expr (H; S; η |= .val c₁ (.binop_eq₁ op e₂ K))
+          (H; S; η |= .eval e₂ (.binop_eq₂ c₁ op K))
+| binop_eq
+  : Step.BinOp.Cmp c₁ op c₂ v
+  → Expr (H; S; η |= .val c₂ (.binop_eq₂ c₁ op K))
+          (H; S; η |= .val v K)
+| binop_rel_int₁
+  : Expr (H; S; η |= .eval (.binop_rel_int hτ₁ hτ₂ hτ op h e₁ e₂) K)
+          (H; S; η |= .eval e₁ (.binop_rel_int₁ hτ₂ op e₂ K))
+| binop_rel_int₂
+  : Expr (H; S; η |= .val c₁ (.binop_rel_int₁ hτ op e₂ K))
+          (H; S; η |= .eval e₂ (.binop_rel_int₂ c₁ op K))
+| binop_rel_int
+  : Step.BinOp.Cmp c₁ op c₂ v
+  → Expr (H; S; η |= .val c₂ (.binop_rel_int₂ c₁ op K))
+          (H; S; η |= .val v K)
+| binop_rel_char₁
+  : Expr (H; S; η |= .eval (.binop_rel_char hτ₁ hτ₂ hτ op h e₁ e₂) K)
+          (H; S; η |= .eval e₁ (.binop_rel_char₁ hτ₂ op e₂ K))
+| binop_rel_char₂
+  : Expr (H; S; η |= .val c₁ (.binop_rel_char₁ hτ op e₂ K))
+          (H; S; η |= .eval e₂ (.binop_rel_char₂ c₁ op K))
+| binop_rel_char
+  : Step.BinOp.Cmp c₁ op c₂ v
+  → Expr (H; S; η |= .val c₂ (.binop_rel_char₂ c₁ op K))
+          (H; S; η |= .val v K)
+| and₁
+  : Expr (H; S; η |= .eval (.binop_bool hτ₁ hτ₂ hτ .and e₁ e₂) K)
+          (H; S; η |= .eval e₁ (.and hτ₂ e₂ K))
+| and₂
+  : Expr (H; S; η |= .val .true (.and hτ e₂ K))
+          (H; S; η |= .eval e₂ K)
+| and_sc
+  : Expr (H; S; η |= .val .false (.and hτ e₂ K))
+          (H; S; η |= .val .false K)
+| or₁
+  : Expr (H; S; η |= .eval (.binop_bool hτ₁ hτ₂ hτ .or e₁ e₂) K)
+          (H; S; η |= .eval e₁ (.or hτ₂ e₂ K))
+| or₂
+  : Expr (H; S; η |= .val .false (.or hτ e₂ K))
+          (H; S; η |= .eval e₂ K)
+| or_sc
+  : Expr (H; S; η |= .val .true (.or hτ e₂ K))
+          (H; S; η |= .val .true K)
 | ternop
   : Expr (H; S; η |= .eval (.ternop hτ₁ hτ cc tt ff h) K)
          (H; S; η |= .eval cc (.ternop tt ff K))
@@ -459,7 +464,7 @@ inductive Step.Expr {p : Prog} : State p → State p → Prop
 | ternop_f
   : Expr (H; S; η |= .val .false (.ternop tt ff K))
          (H; S; η |= .eval ff K)
-| app : Step.App s₁ s₂ → Expr s₁ s₂
+-- | app : Step.App s₁ s₂ → Expr s₁ s₂
 | alloc
   : Default τ v
   → H.add v = (a, H')
@@ -562,15 +567,15 @@ inductive Step.Stmt {p : Prog} : State p → State p → Prop
   : Stmt (H; S; η |= .exec (.asnop hτ₁ hτ₂ (.var x h) op e) K)
          (H; S; η |= .eval (.var x h) (.binop_int₁ hτ₂ op e.val
                                         (.assn_var x K)))
-| assn_addr_op_val
-  : H.find a = .inl (.num da)
-  → Stmt (H; S; η |= .val (.num c) (.assn₂ a K))
-         (H; S; η |= .eval (.binop_int (by rfl) (by rfl) (by rfl) op
-                                (.num (by rfl) da) (.num (by rfl) c)) K)
-| assn_addr_op_exn
-  : H.find a = .inr exn
-  → Stmt (H; S; η |= .val (.num c) (.assn₂ a K))
-         (H; S; η |= .exn exn)
+-- | assn_addr_op_val
+--   : H.find a = .inl (.num da)
+--   → Stmt (H; S; η |= .val (.num c) (.assn₂ a K))
+--          (H; S; η |= .eval (.binop_int (by rfl) (by rfl) (by rfl) op
+--                                 (.num (by rfl) da) (.num (by rfl) c)) K)
+-- | assn_addr_op_exn
+--   : H.find a = .inr exn
+--   → Stmt (H; S; η |= .val (.num c) (.assn₂ a K))
+--          (H; S; η |= .exn exn)
 | exp₁
   : Stmt (H; S; η |= .exec (.expr e) K)
          (H; S; η |= .eval e.val (.discard K))
@@ -618,23 +623,21 @@ inductive Step.Stmt {p : Prog} : State p → State p → Prop
 | error₂
   : Stmt (H; S; η |= .val (.str s) (.error K))
          (H; S; η |= .exn (.error s))
-/- We skip over annotations because they are not executed.
+| anno_assert
+  : Stmt (H; S; η |= .exec (.anno ⟨(.assert hτ ⟨e, τ⟩), h⟩) K )
+         (H; S; η |= .eval e (.assert K))
 
-    TODO: this might need to be changed in order to reason about code, since
-      technically an annotation should add a new goal into the Lean state.
-      Likewise, this change also needs to apply to the `while` step which also
-      ignores annotations.
- -/
-| anno
-  : Stmt (H; S; η |= .exec (.anno a) K)
-         (H; S; η |= .nop K)
-
+inductive Step.Nop : State p → State p → Prop
+| exec
+  : Nop (H; S; η |= .nop (.stmt s K))
+        (H; S; η |= .exec s K)
 
 /- TODO: should also track IO interactions à la Mario's C0 impl and CompCert -/
 open Typ.Notation in
 inductive Step {p : Prog} : State p → State p → Prop
 | expr : Step.Expr s₁ s₂ → Step s₁ s₂
 | stmt : Step.Stmt s₁ s₂ → Step s₁ s₂
+| nop : Step.Nop s₁ s₂ → Step s₁ s₂
 
 def StepsN {p : Prog} : Nat → State p → State p → Prop
   | 0   => fun s₁ s₂ => s₁ = s₂
