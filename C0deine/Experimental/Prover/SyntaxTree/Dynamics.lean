@@ -8,3 +8,4 @@ import C0deine.Experimental.Prover.SyntaxTree.Dynamics.Notation
 
 import C0deine.Experimental.Prover.SyntaxTree.Dynamics.Transitivity
 import C0deine.Experimental.Prover.SyntaxTree.Dynamics.Determinism
+import C0deine.Experimental.Prover.SyntaxTree.Dynamics.Contracts
