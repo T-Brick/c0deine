@@ -3,10 +3,10 @@
    similar to x86-64 but without some of the extra details.
    - Thea Brick
 -/
+module
 import C0deine.Context.Temp
 import C0deine.Context.Label
-import C0deine.Utils.Register
-import C0deine.Utils.Comparison
+import C0deine.Utils.Operators
 
 namespace C0deine.AbsAsm2
 
@@ -14,13 +14,11 @@ inductive Operand
 | const (c : Int)
 | mem (m : Int)
 | temp (t : Temp)
-| reg (r : Register)
 
 def Operand.toString : Operand → String
   | const c => s!"${c}"
   | mem m => s!"m{m}"
   | temp t => s!"{t}"
-  | reg r => s!"{r}"
 instance : ToString Operand where toString := Operand.toString
 
 structure Addr where
@@ -47,7 +45,7 @@ inductive Instr
 | or (src dest : Operand)
 | sal (src dest : Operand)
 | sar (src dest : Operand)
-| cmp (c : Comparator) (lhs rhs : Operand)
+| cmp (c : Operators.BinOp.Cmp) (lhs rhs : Operand)
 | jump (lbl : Label)
 | cjump (lbl : Label)
 | call (lbl : Label)
@@ -72,7 +70,7 @@ def Instr.toString : Instr → String
   | or (src : Operand) (dest : Operand) => s!"\tor\t\t{src}, {dest}"
   | sal (src : Operand) (dest : Operand) => s!"\tsal\t\t{src}, {dest}"
   | sar (src : Operand) (dest : Operand) => s!"\tsar\t\t{src}, {dest}"
-  | cmp (c : Comparator) (lhs : Operand) (rhs : Operand) => s!"\tcmp\t\t{lhs} {c} {rhs}"
+  | cmp (c : Operators.BinOp.Cmp) (lhs : Operand) (rhs : Operand) => s!"\tcmp\t\t{lhs} {c} {rhs}"
   | jump (lbl : Label) => s!"\tjump\t\t{lbl}"
   | cjump (lbl : Label) => s!"\tcjump\t\t{lbl}"
   | call (lbl : Label) => s!"\tcall\t\t{lbl}"

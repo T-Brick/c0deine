@@ -3,7 +3,6 @@
    are intended to be performed on this representation.
    - Thea Brick
  -/
-import Numbers
 import C0deine.IrTree.IrTree
 import C0deine.Type.Tst
 import C0deine.Type.Typ
@@ -12,7 +11,6 @@ import C0deine.Context.Context
 import C0deine.Context.Temp
 import C0deine.Context.Label
 import C0deine.Config.Config
-import C0deine.Utils.Comparison
 import C0deine.ControlFlow.CFG
 
 namespace C0deine.IrTree.Trans
@@ -51,7 +49,7 @@ instance : Monad Env.Prog := show Monad (StateT _ _) from inferInstance
 def Prog.config : Prog Config :=
   fun env => return ⟨env.config, env⟩
 
-def Prog.new_var (size : ValueSize) (v : Typ.Typed Symbol) : Prog SizedTemp :=
+def Prog.new_var (size : ValueSize) (v : Typed Symbol) : Prog SizedTemp :=
   fun env =>
     match env.vars.get? v.data with
     | some t => return (t, env)
@@ -149,7 +147,7 @@ def Func.dynCheckContracts : Func Bool :=
 def Func.checkAssertsWhenUnsafe : Func Bool :=
   Prog.toFunc Prog.config |>.map (·.checkAssertsWhenUnsafe)
 
-def Func.new_var (size : ValueSize) (v : Typ.Typed Symbol) : Func SizedTemp :=
+def Func.new_var (size : ValueSize) (v : Typed Symbol) : Func SizedTemp :=
   Prog.toFunc (Prog.new_var size v)
 def Func.var (v : Symbol) : Func SizedTemp := Prog.toFunc (Prog.var v)
 def Func.func (f : Symbol) : Func Label := Prog.toFunc (Prog.func f)
@@ -195,13 +193,13 @@ def String.mapping (strings : List String)
 
 namespace MkTyped
 
-def int  (e : IrTree.Expr) : Typ.Typed IrTree.Expr := ⟨.prim .int, e⟩
-def bool (e : IrTree.Expr) : Typ.Typed IrTree.Expr := ⟨.prim .bool, e⟩
-def null (e : IrTree.Expr) : Typ.Typed IrTree.Expr := ⟨.any, e⟩
+def int  (e : IrTree.Expr) : Typed IrTree.Expr := ⟨.prim .int, e⟩
+def bool (e : IrTree.Expr) : Typed IrTree.Expr := ⟨.prim .bool, e⟩
+def null (e : IrTree.Expr) : Typed IrTree.Expr := ⟨.any, e⟩
 
 def expr (env : Env.Func ((List IrTree.Stmt) × IrTree.Expr))
          (typ : Typ)
-         : Env.Func ((List IrTree.Stmt) × Typ.Typed Expr) := do
+         : Env.Func ((List IrTree.Stmt) × Typed Expr) := do
   let (stmts, e') ← env
   return (stmts, ⟨typ, e'⟩)
 
@@ -234,7 +232,7 @@ def Elab.lvalue : Tst.LValue Δ Γ τ → Tst.Expr Δ Γ τ
   | .deref hτ lv           => .deref hτ (Elab.lvalue lv)
   | .index hτ₁ hτ₂ lv indx => .index hτ₁ hτ₂ (Elab.lvalue lv) indx.val
 
-def binop_op_int (op : Tst.BinOp.Int)
+def binop_op_int (op : Operators.BinOp.Int)
                   : IrTree.PureBinop ⊕ IrTree.EffectBinop :=
   match op with
   | .plus  => .inl (.add)
@@ -252,20 +250,20 @@ def binop_op_int (op : Tst.BinOp.Int)
 mutual
 partial def transSizeExpr (e : Tst.Expr Δ Γ τ) : Nat :=
   match e with
-  | .num _ _                => 0
-  | .char _ _               => 0
-  | .str _ _                => 0
-  | .var _ _                => 0
-  | .true _                 => 0
-  | .false _                => 0
-  | .null _                 => 0
-  | .unop_int _ _ _ e       => 1 + transSizeExpr e
-  | .unop_bool _ _ _ e      => 1 + transSizeExpr e
-  | .binop_bool _ _ _ _ l r => 1 + 1 + (transSizeExpr l) + 1 + (transSizeExpr r)
-  | .binop_int _ _ _ _ l r
-  | .binop_eq _ _ _ l r _ _
-  | .binop_rel_int _ _ _ _ _ l r
-  | .binop_rel_char _ _ _ _ _ l r => 1 + max (transSizeExpr l) (transSizeExpr r)
+  | .num _ _               => 0
+  | .char _ _              => 0
+  | .str _ _               => 0
+  | .var _ _               => 0
+  | .true _                => 0
+  | .false _               => 0
+  | .null _                => 0
+  | .unopInt _ _ _ e       => 1 + transSizeExpr e
+  | .unopBool _ _ _ e      => 1 + transSizeExpr e
+  | .binopBool _ _ _ _ l r => 1 + 1 + (transSizeExpr l) + 1 + (transSizeExpr r)
+  | .binopInt _ _ _ _ l r
+  | .binopEq _ _ _ l r _ _
+  | .binopCmpInt _ _ _ _ _ l r
+  | .binopCmpChar _ _ _ _ _ l r => 1 + max (transSizeExpr l) (transSizeExpr r)
   | .ternop _ _ cc tt ff _  =>
     1 + (transSizeExpr cc) + 1 + (transSizeExpr tt) + 1 + (transSizeExpr ff)
   | .app _f _ τs _ as =>
@@ -274,7 +272,7 @@ partial def transSizeExpr (e : Tst.Expr Δ Γ τ) : Nat :=
     1
     -- 1 + transSizeArgs τs as'
   | .alloc _            => 1
-  | .alloc_array _ _ e  => 1 + transSizeExpr e
+  | .allocArray _ _ e   => 1 + transSizeExpr e
   | .dot _ e _ _ _      => 2 + transSizeExpr e
   | .deref _ e          => 2 + transSizeExpr e
   | .index _ _ arr indx => 2 + (transSizeExpr arr) + (transSizeExpr indx)
@@ -341,7 +339,7 @@ partial def expr (tau : Typ)
   | .«true» _      => return (acc, .byte 1)
   | .«false» _     => return (acc, .byte 0)
   | .null _        => return (acc, .memory 0)
-  | .unop_int _ _ op e =>
+  | .unopInt _ _ op e =>
     let (stmts, e') ← texpr acc e
     match op with
     | .neg =>
@@ -351,12 +349,12 @@ partial def expr (tau : Typ)
       let c := MkTyped.int (.const (-1))
       return (stmts, .binop .xor e' c)
 
-  | .unop_bool _ _ .neg e => -- !x ---> x == 0
+  | .unopBool _ _ .not e => -- !x ---> x == 0
       let (stmts, e') ← texpr acc e
       let c := MkTyped.int (.const 0)
-      return (stmts, .binop (.comp .equal) e' c)
+      return (stmts, .binop (.comp .eq) e' c)
 
-  | .binop_int _ _ _ op l r =>
+  | .binopInt _ _ _ op l r =>
     let (stmts1, l') ← texpr acc l
     let (stmts2, r') ← texpr stmts1 r
     match binop_op_int op with
@@ -372,7 +370,7 @@ partial def expr (tau : Typ)
         | .div => []
       return (effect :: shift ++ stmts2, .temp dest)
 
-  | .binop_bool _ _ _ .and l r =>
+  | .binopBool _ _ _ .and l r =>
     -- have : 1 + transSizeTExpr l + max (transSizeTExpr r) 1
         --  < 1 + 1 + transSizeTExpr l + 1 + transSizeTExpr r := by
       -- let r := transSizeTExpr r
@@ -380,7 +378,7 @@ partial def expr (tau : Typ)
       -- linarith
     ternary tau acc l r (.false (by rfl))
 
-  | .binop_bool _ _ _ .or l r  =>
+  | .binopBool _ _ _ .or l r  =>
     -- have : 1 + transSizeTExpr l + max 1 (transSizeTExpr r)
         --  < 1 + 1 + transSizeTExpr l + 1 + transSizeTExpr r := by
       -- let r := transSizeTExpr r
@@ -388,9 +386,9 @@ partial def expr (tau : Typ)
       -- linarith
     ternary tau acc l (.true (by rfl)) r
 
-  | .binop_eq _ op _ l r _ _
-  | .binop_rel_int _ _ _ op _ l r
-  | .binop_rel_char _ _ _ op _ l r =>
+  | .binopEq _ op _ l r _ _
+  | .binopCmpInt _ _ _ op _ l r
+  | .binopCmpChar _ _ _ op _ l r =>
     let (stmts1, l') ← texpr acc l
     let (stmts2, r') ← texpr stmts1 r
     return (stmts2, .binop (.comp op) l' r')
@@ -415,7 +413,7 @@ partial def expr (tau : Typ)
              , .temp sdest)
     | none => panic! "IR Trans: Alloc type size not known"
 
-  | .alloc_array _ ty e =>
+  | .allocArray _ ty e =>
     match ← Env.Prog.toFunc (Typ.size ty) with
     | some size =>
       let (stmts, e') ← texpr acc e
@@ -518,7 +516,7 @@ partial def ternary
   return ([], .temp sdest)
 
 @[inline] partial def texpr (acc : List IrTree.Stmt) (e : Tst.Expr Δ Γ τ)
-    : Env.Func ((List IrTree.Stmt) × Typ.Typed Expr) :=
+    : Env.Func ((List IrTree.Stmt) × Typed Expr) :=
   MkTyped.expr (expr τ acc e) τ
 
 partial def args
@@ -526,7 +524,7 @@ partial def args
     (n : Nat)
     (τs : Fin n → Typ)
     (as : (i : Fin n) → Tst.Expr Δ Γ (τs i))
-    : Env.Func ((List IrTree.Stmt) × (List (Typ.Typed Expr))) := do
+    : Env.Func ((List IrTree.Stmt) × (List (Typed Expr))) := do
   match (dependent := true) n with
   | .zero => return (acc, [])
   | .succ m =>
@@ -622,13 +620,13 @@ partial def stmt (past : List IrTree.Stmt) (stm : Tst.Stmt Δ Γ ρ)
     : Env.Func (List IrTree.Stmt) := do
   match stm with
   | .decl _name _ body    => stmts past body.toList
-  | .decl_init name init _ _ body =>
+  | .declInit name init _ _ body =>
     let t ←
       Env.Func.new_var (← Env.Prog.toFunc (Typ.tempSize name.type)) name
     let (istmts, res) ← texpr past init.val
     stmts (.move t res :: istmts) body.toList
-  | .assign_var lhs is_var rhs _ =>
-    let dest ← Env.Func.var (lhs.get_name is_var)
+  | .assignVar lhs is_var rhs _ =>
+    let dest ← Env.Func.var (lhs.getName is_var)
     let (stms, src) ← texpr past rhs.val
     return .move dest src :: stms
 
@@ -739,7 +737,7 @@ partial def stmt (past : List IrTree.Stmt) (stm : Tst.Stmt Δ Γ ρ)
     let () ← Env.Func.addBlock block l_afterLoop .afterLoop
     return []
 
-  | .return_void _ =>
+  | .returnVoid _ =>
     let exit := .return none
     let curLabel ← Env.Func.curBlockLabel
     let curType ← Env.Func.curBlockType
@@ -748,7 +746,7 @@ partial def stmt (past : List IrTree.Stmt) (stm : Tst.Stmt Δ Γ ρ)
     let () ← Env.Func.addBlock block nextLbl .afterRet
     return []
 
-  | .return_tau _ e =>
+  | .returnTau _ e =>
     let (stms, e') ← texpr past e.val
     let exit := .«return» (some e')
     let curLabel ← Env.Func.curBlockLabel
@@ -811,7 +809,7 @@ end
   -- stmt ctx s   => sizeOf s
   -- stmts ctx ss => sizeOf ss
 
-def dec_args (args : List (Typ.Typed Symbol)) : Env.Prog (List SizedTemp) := do
+def dec_args (args : List (Typed Symbol)) : Env.Prog (List SizedTemp) := do
   match args with
   | [] => return []
   | arg :: args =>

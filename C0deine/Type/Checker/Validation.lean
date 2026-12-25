@@ -2,11 +2,12 @@
    Some simple translations and validations for results
    - Thea Brick
  -/
-import C0deine.Type.Checker.Context
+module
+public import C0deine.Type.Checker.Context
 
 namespace C0deine.Typechecker
 
-def Trans.type [Ctx α] (ctx : α) : Ast.Typ → Option Typ
+public def Trans.type [Ctx α] (ctx : α) : Ast.Typ → Option Typ
   | .int    => some <| .prim .int
   | .bool   => some <| .prim .bool
   | .char   => some <| .prim .char
@@ -19,42 +20,17 @@ def Trans.type [Ctx α] (ctx : α) : Ast.Typ → Option Typ
   | .arr (tau : Ast.Typ) => Trans.type ctx tau |>.map (.mem ∘ .array)
   | .struct name => some <| .mem (.struct name)
 
-def Trans.isSized [Ctx α] (ctx : α) : Typ → Bool
+public def Trans.isSized [Ctx α] (ctx : α) : Typ → Bool
   | .mem (.struct name) =>
     match (Ctx.structs ctx).get? name with
     | some status => status.defined
     | none => false
   | _ => true
 
-@[inline] def Trans.int_binop : Ast.BinOp.Int → Tst.BinOp.Int
-  | .plus  => .plus
-  | .minus => .minus
-  | .times => .times
-  | .div   => .div
-  | .mod   => .mod
-  | .and   => .and
-  | .xor   => .xor
-  | .or    => .or
-  | .lsh   => .lsh
-  | .rsh   => .rsh
-
-@[inline] def Trans.bool_binop : Ast.BinOp.Bool → Tst.BinOp.Bool
-  | .and => .and
-  | .or  => .or
-
-@[inline] def Trans.binop : Ast.BinOp → Tst.BinOp
-  | .int op             => .int (Trans.int_binop op)
-  | .bool op            => .bool (Trans.bool_binop op)
-  | .cmp .less          => .cmp .less
-  | .cmp .greater       => .cmp .greater
-  | .cmp .equal         => .cmp .equal
-  | .cmp .not_equal     => .cmp .not_equal
-  | .cmp .less_equal    => .cmp .less_equal
-  | .cmp .greater_equal => .cmp .greater_equal
-
-def Trans.params (ctx : FuncCtx)
-                 (params : List Ast.Param)
-                 : Except Error (List (Typ.Typed Symbol)) :=
+public def Trans.params
+    (ctx : FuncCtx)
+    (params : List Ast.Param)
+    : Except Error (List (Typed Symbol)) :=
   params.foldrM (fun p acc =>
     match Trans.type ctx p.type with
     | some ty => pure (⟨ty, p.name⟩ :: acc)
@@ -62,11 +38,12 @@ def Trans.params (ctx : FuncCtx)
   ) []
 
 
-def Validate.global_var (ctx : GlobalCtx)
-                        (var : Symbol)
-                        (tau : Typ)
-                        (initialised : Bool)
-                        : Except Error GlobalCtx := do
+public def Validate.globalVar
+    (ctx : GlobalCtx)
+    (var : Symbol)
+    (tau : Typ)
+    (initialised : Bool)
+    : Except Error GlobalCtx := do
   if ¬Typ.isSmall tau
   then throw <| Error.msg s!"Variable '{var}' must have a small type"
   else
@@ -79,26 +56,29 @@ def Validate.global_var (ctx : GlobalCtx)
       let symbols' := ctx.symbols.insert var (.var ⟨tau, initialised⟩)
       return  { ctx with symbols := symbols' }
 
-def Validate.var (ctx : FuncCtx)
-                 (var : Symbol)
-                 (tau : Typ)
-                 (initialised : Bool)
-                 : Except Error FuncCtx := do
+public def Validate.var
+    (ctx : FuncCtx)
+    (var : Symbol)
+    (tau : Typ)
+    (initialised : Bool)
+    : Except Error FuncCtx := do
   let ctx' := FuncCtx.toGlobalCtx ctx
-  let gctx ← Validate.global_var ctx' var tau initialised
+  let gctx ← Validate.globalVar ctx' var tau initialised
   return { ctx with symbols := gctx.symbols }
 
-def Validate.typedef (ctx : GlobalCtx)
-                     (var : Symbol)
-                     (tau : Typ)
-                     : Except Error GlobalCtx := do
+public def Validate.typedef
+    (ctx : GlobalCtx)
+    (var : Symbol)
+    (tau : Typ)
+    : Except Error GlobalCtx := do
   if ctx.symbols.contains var
   then throw <| Error.msg s!"Name for typedef '{var}' already used"
   else return {ctx with symbols := ctx.symbols.insert var (.alias tau)}
 
-def Validate.fields (ctx : GlobalCtx)
-                    (fields : List Ast.Field)
-                    : Except Error (List (Symbol × Typ)) :=
+public def Validate.fields
+    (ctx : GlobalCtx)
+    (fields : List Ast.Field)
+    : Except Error (List (Symbol × Typ)) :=
   fields.foldrM (fun field acc => do
     if acc.any (fun (f', _tau') => field.name == f')
     then throw <| Error.msg <|
@@ -112,9 +92,10 @@ def Validate.fields (ctx : GlobalCtx)
       pure ((field.name, tau) :: acc)
   ) []
 
-def Validate.params (ctx : FuncCtx)
-                    (params : List Ast.Param)
-                    : Except Error FuncCtx :=
+public def Validate.params
+    (ctx : FuncCtx)
+    (params : List Ast.Param)
+    : Except Error FuncCtx :=
   params.foldlM (fun ctx param =>
     match Trans.type ctx param.type with
     | none     => throw <| Error.msg <|
@@ -123,13 +104,14 @@ def Validate.params (ctx : FuncCtx)
   ) ctx
 
 -- does not add function to the global context!
-def Validate.func (ctx : GlobalCtx)
-                  (extern : Bool)
-                  (defining : Bool)
-                  (name : Symbol)
-                  (inputs : List Ast.Param)
-                  (output : Option Typ)
-                  : Except Error (Status.Symbol × FuncCtx) := do
+public def Validate.func
+    (ctx : GlobalCtx)
+    (extern : Bool)
+    (defining : Bool)
+    (name : Symbol)
+    (inputs : List Ast.Param)
+    (output : Option Typ)
+    : Except Error (Status.Symbol × FuncCtx) := do
   let fctx := GlobalCtx.toFuncCtx name output ctx
   let intypes ← Trans.params fctx inputs
   let intypes := intypes.map (·.type)
@@ -158,9 +140,10 @@ def Validate.func (ctx : GlobalCtx)
       throw <| Error.func name <| s!"Identifier is already used as a type"
     | _ => return (status, fctx)
 
-def Validate.callsDefined (ctx : GlobalCtx)
-                          (main : Symbol)
-                          : Except Error Unit :=
+public def Validate.callsDefined
+    (ctx : GlobalCtx)
+    (main : Symbol)
+    : Except Error Unit :=
   let err := fun name => throw <| Error.msg <|
     s!"Function '{name}' is called but not defined"
   ctx.calls.foldM (fun () name _ => do

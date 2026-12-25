@@ -5,19 +5,19 @@
    - James Gallicchio
    - Thea Brick
  -/
-import Numbers
+module
+public import C0deine.Context.Symbol
+public import C0deine.Utils.Operators
 import C0deine.AuxDefs
-import C0deine.Context.Symbol
-import C0deine.Utils.Comparison
 
 namespace C0deine.Ast
 
-open Numbers
+open Operators
 
-@[reducible] def Ident := Symbol
+@[reducible, expose] public def Ident := Symbol
 deriving ToString, DecidableEq, Repr, Inhabited
 
-inductive Typ
+public inductive Typ
 | int
 | bool
 | char
@@ -28,37 +28,12 @@ inductive Typ
 | struct (name : Ident)
 deriving Inhabited
 
-inductive UnOp.Int | neg | not
-deriving Inhabited
-
-inductive UnOp.Bool | neg
-deriving Inhabited
-
-inductive UnOp
-| int (op : UnOp.Int)
-| bool (op : UnOp.Bool)
-deriving Inhabited
-
-inductive BinOp.Int
-| plus | minus | times | div | mod | and | xor | or | lsh | rsh
-deriving DecidableEq, Inhabited
-
-inductive BinOp.Bool
-| and | or
-deriving DecidableEq, Inhabited
-
-inductive BinOp
-| int (op : BinOp.Int)
-| cmp (op : Comparator)
-| bool (op : BinOp.Bool)
-deriving DecidableEq, Inhabited
-
-inductive AsnOp
+public inductive AsnOp
 | eq | aseq (op : BinOp.Int)
 deriving DecidableEq, Inhabited
 
-inductive Expr
-| num (v : Numbers.Int32)
+public inductive Expr
+| num (v : Int32)
 | char (c : Char)
 | str (s : String)
 | «true» | «false»
@@ -68,7 +43,7 @@ inductive Expr
 | ternop (cond : Expr) (tt : Expr) (ff : Expr)
 | app (f : Ident) (args : List Expr)
 | alloc (ty : Typ)
-| alloc_array (ty : Typ) (e : Expr)
+| allocArray (ty : Typ) (e : Expr)
 | var (name : Ident)
 | dot (e : Expr) (field : Ident)
 | arrow (e : Expr) (field : Ident)
@@ -78,7 +53,7 @@ inductive Expr
 | length (e : Expr)
 deriving Inhabited
 
-inductive LValue
+public inductive LValue
 | var (name : Ident)
 | dot (lv : LValue) (field : Ident)
 | arrow (lv : LValue) (field : Ident)
@@ -86,14 +61,14 @@ inductive LValue
 | index (lv : LValue) (index : Expr)
 deriving Inhabited
 
-inductive Anno
-| requires   : Expr → Anno
-| ensures    : Expr → Anno
-| loop_invar : Expr → Anno
-| assert     : Expr → Anno
+public inductive Anno
+| requires  : Expr → Anno
+| ensures   : Expr → Anno
+| loopInvar : Expr → Anno
+| assert    : Expr → Anno
 deriving Inhabited
 
-inductive Stmt
+public inductive Stmt
 | decl (type : Typ) (name : Ident) (init : Option Expr) (body : List Stmt)
 | assn (lv : LValue) (op : AsnOp) (v : Expr)
 | ite (cond : Expr) (tt : List Stmt) (ff : List Stmt)
@@ -105,42 +80,42 @@ inductive Stmt
 | anno (a : Anno)
 deriving Inhabited
 
-structure Field where
+public structure Field where
   type : Typ
   name : Ident
 deriving Inhabited
 
-structure SDef where
+public structure SDef where
   name   : Ident
   fields : List Field
 deriving Inhabited
 
-structure SDecl where
+public structure SDecl where
   name : Ident
 deriving Inhabited
 
-structure TyDef where
+public structure TyDef where
   type : Typ
   name : Ident
 deriving Inhabited
 
-structure Param where
+public structure Param where
   type : Typ
   name : Ident
 deriving Inhabited
 
-structure FDecl where
+public structure FDecl where
   type   : Option Typ
   name   : Ident
   params : List Param
   annos  : List Anno
 deriving Inhabited
 
-structure FDef extends FDecl where
+public structure FDef extends FDecl where
   body : List Stmt
 deriving Inhabited
 
-inductive GDecl
+public inductive GDecl
 | fdecl : FDecl → GDecl
 | fdef  : FDef  → GDecl
 | tydef : TyDef → GDecl
@@ -148,19 +123,19 @@ inductive GDecl
 | sdef  : SDef  → GDecl
 deriving Inhabited
 
-structure Prog where
+public structure Prog where
   header : List GDecl
   program : List GDecl
 deriving Inhabited
 
-def Prog.findFuncDef (p : Prog) (name : Ident) : Option FDef :=
+public def Prog.findFuncDef (p : Prog) (name : Ident) : Option FDef :=
   (p.program.filterMap (fun
     | .fdef f => if f.name = name then some f else none
     | _ => none
   ))[0]?
 
 
-def LValue.toExpr : LValue → Expr
+public def LValue.toExpr : LValue → Expr
   | .var x        => .var x
   | .dot lv f     => .dot lv.toExpr f
   | .arrow lv f   => .arrow lv.toExpr f
@@ -168,7 +143,7 @@ def LValue.toExpr : LValue → Expr
   | .index lv ind => .index lv.toExpr ind
 
 
-def Typ.toString : Typ → String
+public def Typ.toString : Typ → String
   | .int => "int"
   | .bool => "bool"
   | .char => "char"
@@ -177,58 +152,17 @@ def Typ.toString : Typ → String
   | .ptr ty => s!"{ty.toString}*"
   | .arr ty => s!"{ty.toString}[]"
   | .struct (name : Ident) => s!"struct {name}"
-instance : ToString Typ where toString := Typ.toString
-instance : ToString (Option Typ) where
+public instance : ToString Typ where toString := Typ.toString
+public instance : ToString (Option Typ) where
   toString | none => "void" | some t => s!"{t}"
 
-
-def UnOp.Int.toString : UnOp.Int → String
-  | neg => "-"
-  | not => "~"
-instance : ToString UnOp.Int where toString := UnOp.Int.toString
-
-def UnOp.Bool.toString : UnOp.Bool → String
-  | neg => "!"
-instance : ToString UnOp.Bool where toString := UnOp.Bool.toString
-
-def UnOp.toString : UnOp → String
-  | int op  => s!"{op}"
-  | bool op => s!"{op}"
-instance : ToString UnOp where toString := UnOp.toString
-
-
-def BinOp.Int.toString : BinOp.Int → String
-  | plus => "+"
-  | minus => "-"
-  | times => "*"
-  | div => "/"
-  | mod => "%"
-  | and => "&"
-  | xor => "^"
-  | or => "|"
-  | lsh => "<<"
-  | rsh => ">>"
-instance : ToString BinOp.Int where toString := BinOp.Int.toString
-
-def BinOp.Bool.toString : BinOp.Bool → String
-  | .and => "&&"
-  | .or  => "||"
-instance : ToString BinOp.Bool where toString := BinOp.Bool.toString
-
-def BinOp.toString : BinOp → String
-  | int op  => s!"{op}"
-  | cmp op  => s!"{op}"
-  | bool op => s!"{op}"
-instance : ToString BinOp where toString := BinOp.toString
-
-
-def AsnOp.toString : AsnOp → String
+public def AsnOp.toString : AsnOp → String
   | eq  => s!"="
   | aseq op  => s!"{op}="
-instance : ToString AsnOp where toString := AsnOp.toString
+public instance : ToString AsnOp where toString := AsnOp.toString
 
 mutual
-partial def Expr.toString : Expr → String
+public def Expr.toString : Expr → String
   | num v => s!"{v}"
   | char c => s!"'{c.toString.sanitise}'"
   | str s => s!"\"{s.sanitise}\""
@@ -240,7 +174,7 @@ partial def Expr.toString : Expr → String
   | ternop c tt ff => s!"({c.toString}) ? ({tt.toString}) : ({ff.toString})"
   | app f args => s!"{f}({Expr.argsToString args})"
   | alloc ty => s!"alloc({ty})"
-  | alloc_array ty e => s!"alloc_array({ty}, {e.toString})"
+  | allocArray ty e => s!"alloc_array({ty}, {e.toString})"
   | var name => s!"{name}"
   | dot e field => s!"({e.toString}).{field}"
   | arrow e field => s!"({e.toString})->{field}"
@@ -249,35 +183,35 @@ partial def Expr.toString : Expr → String
   | result => "\\result"
   | length e => s!"\\length ({e.toString})"
 
-partial def Expr.argsToString : List Expr → String
+public def Expr.argsToString : List Expr → String
   | [] => ""
   | arg :: [] => s!"{arg.toString}"
   | arg :: args => s!"{arg.toString}, {Expr.argsToString args}"
 end
-instance : ToString Expr where toString := Expr.toString
+public instance : ToString Expr where toString := Expr.toString
 
 
-def LValue.toString : LValue → String
+public def LValue.toString : LValue → String
   | var name => s!"{name}"
   | dot e field => s!"({e.toString}).{field}"
   | arrow e field => s!"({e.toString})->{field}"
   | deref e => s!"*({e.toString})"
   | index e i => s!"({e.toString})[{i.toString}]"
-instance : ToString LValue where toString := LValue.toString
+public instance : ToString LValue where toString := LValue.toString
 
-def Anno.toString : Anno → String
-  | .requires e   => s!"//@ requires {e}"
-  | .ensures e    => s!"//@ ensures {e}"
-  | .loop_invar e => s!"//@ loop_invariant {e}"
-  | .assert e     => s!"//@ assert {e}"
-instance : ToString Anno := ⟨Anno.toString⟩
-def Anno.listToString : List Anno → String
+public def Anno.toString : Anno → String
+  | .requires e  => s!"//@ requires {e}"
+  | .ensures e   => s!"//@ ensures {e}"
+  | .loopInvar e => s!"//@ loop_invariant {e}"
+  | .assert e    => s!"//@ assert {e}"
+public instance : ToString Anno := ⟨Anno.toString⟩
+public def Anno.listToString : List Anno → String
   | [] => ""
   | as => String.intercalate "\n  " (as.map Anno.toString) ++ "\n  "
-instance : ToString (List Anno) := ⟨Anno.listToString⟩
+public instance : ToString (List Anno) := ⟨Anno.listToString⟩
 
 mutual
-def Stmt.toString (s : Stmt) : String :=
+public def Stmt.toString (s : Stmt) : String :=
   match s with
   | .decl type name init body =>
     let initStr :=
@@ -303,22 +237,20 @@ def Stmt.toString (s : Stmt) : String :=
   | .error e => s!"error({e})"
   | .exp e => s!"{e}"
   | .anno a => Anno.toString a
-termination_by sizeOf s
 
-def Stmt.listToString (stmts : List Stmt) : String :=
+public def Stmt.listToString (stmts : List Stmt) : String :=
   match stmts with
   | [] => "nop;"
   | [stmt] => s!"{Stmt.toString stmt};"
   | stmt :: stmts =>
     s!"{Stmt.toString stmt};\n{Stmt.listToString stmts}"
-termination_by sizeOf stmts
 end
 
-instance : ToString Stmt        where toString := Stmt.toString
-instance : ToString (List Stmt) where toString := Stmt.listToString
+public instance : ToString Stmt        where toString := Stmt.toString
+public instance : ToString (List Stmt) where toString := Stmt.listToString
 
 -- used in typechecker
-def Stmt.toPrettyString (s : Stmt) : String :=
+public def Stmt.toPrettyString (s : Stmt) : String :=
   match s with
   | .decl type name init _body =>
     let initStr :=
@@ -330,36 +262,36 @@ def Stmt.toPrettyString (s : Stmt) : String :=
   | .while cond _anno _body => s!"while({cond}) ..."
   | _ => s.toString
 
-instance : ToString Field where toString f := s!"{f.type} {f.name};"
-instance : ToString (List Field) where
+public instance : ToString Field where toString f := s!"{f.type} {f.name};"
+public instance : ToString (List Field) where
   toString fs := "{\n\t".append (fs.foldr (fun f acc => s!"\t{f}\n{acc}") "}")
 
-instance : ToString SDef where toString s := s!"struct {s.name} {s.fields};"
-instance : ToString SDecl where toString s := s!"struct {s.name};"
+public instance : ToString SDef where toString s := s!"struct {s.name} {s.fields};"
+public instance : ToString SDecl where toString s := s!"struct {s.name};"
 
-instance : ToString TyDef where toString t := s!"typedef {t.type} {t.name};"
+public instance : ToString TyDef where toString t := s!"typedef {t.type} {t.name};"
 
-instance : ToString Param where toString p := s!"{p.type} {p.name}"
-instance : ToString (List Param) where
+public instance : ToString Param where toString p := s!"{p.type} {p.name}"
+public instance : ToString (List Param) where
   toString ps := String.intercalate ", " (ps.map (fun p => s!"{p}"))
 
-instance : ToString FDecl where toString f :=
+public instance : ToString FDecl where toString f :=
   let str_annos := Anno.listToString f.annos
   s!"{f.type} {f.name}({f.params})\n  {str_annos}"
-instance : ToString FDef where toString f :=
+public instance : ToString FDef where toString f :=
   let str_body := (toString f.body).replace "\n" "\n  "
   let str_annos := Anno.listToString f.annos
   s!"{f.type} {f.name}({f.params})\n  {str_annos}{str_body}\nend {f.name}"
 
-def GDecl.toString : GDecl → String
+public def GDecl.toString : GDecl → String
   | .fdecl f => s!"{f}"
   | .fdef  f => s!"{f}"
   | .tydef t => s!"{t}"
   | .sdecl s => s!"{s}"
   | .sdef  s => s!"{s}"
-instance : ToString GDecl where toString := GDecl.toString
+public instance : ToString GDecl where toString := GDecl.toString
 
-instance : ToString Prog where
+public instance : ToString Prog where
   toString prog :=
     "---------\nHeader:\n---------\n\n"
     |>.append (String.intercalate "\n\n" (prog.header.map GDecl.toString))

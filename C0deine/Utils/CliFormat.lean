@@ -1,15 +1,20 @@
+/- C0deine - CliFormat
+   Formatting utilities for the command line
+   - James Gallicchio
+ -/
+module
 import C0deine.AuxDefs
 import Init.Data.List
 
 namespace C0deine.Utils.CliFormat
 
-structure Rect where
+public structure Rect where
   (width height : Nat)
   lines : List String
   h_height : lines.length = height
   h_width : ∀ l, l ∈ lines → l.length = width
 
-def Rect.ofLines (lines : List String) : Rect :=
+public def Rect.ofLines (lines : List String) : Rect :=
   let width := lines.foldr (max ·.length) 0
   have : ∀ l, l ∈ lines → l.length ≤ width := by
     intro l hl
@@ -30,24 +35,24 @@ def Rect.ofLines (lines : List String) : Rect :=
       apply this _ hl'
   }
 
-def Rect.ofString (s : String) : Rect :=
+public def Rect.ofString (s : String) : Rect :=
   have lines := s.splitOn "\n"
   Rect.ofLines lines
 
-instance : Coe Char Rect where
+public instance : Coe Char Rect where
   coe c := .ofString c.toString
 
-instance : Coe String Rect where
+public instance : Coe String Rect where
   coe s := .ofString s
 
-instance : Coe (List String) Rect where
+public instance : Coe (List String) Rect where
   coe l := .ofLines l
 
-instance : Coe Rect String where
+public instance : Coe Rect String where
   coe r := String.intercalate "\n" r.lines
 
-inductive HAlign | left | center | right
-inductive VAlign | top | center | bottom
+public inductive HAlign | left | center | right
+public inductive VAlign | top | center | bottom
 
 def Rect.padHeight (r : Rect) (height : Nat) (h_height : r.height ≤ height)
                   (align : VAlign) : Rect :=
@@ -115,20 +120,26 @@ def Rect.joinHorz (left right : Rect) (h : left.height = right.height) : Rect :=
                   rcases this with ⟨y,z, rfl, hy, hz⟩
                   simp [left.h_width _ hy, right.h_width _ hz]}
 
-def empty : Rect := { width := 0, height := 0, lines := [], h_width := by simp, h_height := by simp }
+public def empty : Rect :=
+  { width := 0
+  , height := 0
+  , lines := []
+  , h_width := by simp
+  , h_height := by simp
+  }
 
 def fill (c : Char) (width height : Nat) : Rect :=
   { width, height, lines := List.replicate height ("".pushn c width)
   , h_width := by intro l hl; have := List.mem_replicate.mp hl; simp [this]
   , h_height := by simp }
 
-def space (width height : Nat) : Rect :=
+public def space (width height : Nat) : Rect :=
   fill ' ' width height
 
-@[simp] theorem space.width_eq : (space w h).width = w := by
+@[simp] public theorem space.width_eq : (space w h).width = w := by
   simp [space, fill]
 
-@[simp] theorem space.height_eq : (space w h).height = h := by
+@[simp] public theorem space.height_eq : (space w h).height = h := by
   simp [space, fill]
 
 def Rect.trimHeight (height : Nat) (r : Rect) : Rect :=
@@ -137,7 +148,7 @@ def Rect.trimHeight (height : Nat) (r : Rect) : Rect :=
   , h_width := by intro l hl; have := List.mem_take hl; apply r.h_width _ this
   , h_height := by simp [r.h_height, Nat.min_comm] }
 
-def Rect.trimWidth (width : Nat) (r : Rect) : Rect :=
+public def Rect.trimWidth (width : Nat) (r : Rect) : Rect :=
   { width := min r.width width, height := r.height
   , lines := r.lines.map (·.take width |>.copy)
   , h_width := by intro l hl; have := List.mem_map.mp hl
@@ -145,7 +156,7 @@ def Rect.trimWidth (width : Nat) (r : Rect) : Rect :=
                   simp [r.h_width _ ha]
   , h_height := by simp [r.h_height] }
 
-def Rect.dropLeft (n : Nat)  (r : Rect): Rect :=
+public def Rect.dropLeft (n : Nat)  (r : Rect) : Rect :=
   { width := r.width - n, height := r.height
   , lines := r.lines.map (·.drop n |>.copy)
   , h_width := by intro l hl; have := List.mem_map.mp hl
@@ -184,7 +195,7 @@ def Rect.tileHorz (width : Nat) (r : Rect) (hr : r.width > 0) : Rect :=
                     sorry
   , h_height  := by simp [r.h_height] }
 
-def vbox (children : List Rect) (align : HAlign := .left)
+public def vbox (children : List Rect) (align : HAlign := .left)
           (sep : Rect := space 1 0) (hsep : sep.width > 0 := by simp) : Rect :=
   let width := children.foldr (max ·.width) 0
   have : ∀ c, c ∈ children → c.width ≤ width := by
@@ -218,7 +229,7 @@ where aux width children (h : ∀ c, c ∈ children → c.width ≤ width)
       (by simp [Rect.joinVert, hacc])
       sep hsep
 
-def hbox (children : List Rect) (align : VAlign := .top)
+public def hbox (children : List Rect) (align : VAlign := .top)
           (sep : Rect := space 0 1) (hsep : sep.height > 0 := by simp) : Rect :=
   let height := children.foldr (max ·.height) 0
   have : ∀ c, c ∈ children → c.height ≤ height := by

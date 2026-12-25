@@ -17,15 +17,15 @@ structure Context where
   mapping : Std.HashMap Temp Value := Std.HashMap.emptyWithCapacity
 deriving Inhabited
 
-def get_value (t : Temp) : StateM Context (Option Value) := fun s =>
+def getValue (t : Temp) : StateM Context (Option Value) := fun s =>
   (s.mapping.get? t, s)
-def set_value (t : Temp) (v : Value) : StateM Context Unit := fun s =>
+def setValue (t : Temp) (v : Value) : StateM Context Unit := fun s =>
   ((), { s with mapping := s.mapping.insert t v})
 
-def expr_folder (e : Expr) : StateM Context Expr := do
+def exprFolder (e : Expr) : StateM Context Expr := do
   match e with
   | .temp t =>
-    match ← get_value t.data with
+    match ← getValue t.data with
     | .some v => return v.toExpr
     | .none => return e
 
@@ -37,12 +37,12 @@ def expr_folder (e : Expr) : StateM Context Expr := do
     | .and, .byte lv, .byte rv => return .byte (lv &&& rv)
     | .or , .byte lv, .byte rv => return .byte (lv ||| rv)
     | .xor, .byte lv, .byte rv => return .byte (lv ^^^ rv)
-    | .comp .less,          .byte lv, .byte rv => return .byte (if lv < rv then 1 else 0)
-    | .comp .greater,       .byte lv, .byte rv => return .byte (if lv > rv then 1 else 0)
-    | .comp .equal,         .byte lv, .byte rv => return .byte (if lv = rv then 1 else 0)
-    | .comp .not_equal,     .byte lv, .byte rv => return .byte (if lv != rv then 1 else 0)
-    | .comp .less_equal,    .byte lv, .byte rv => return .byte (if lv <= rv then 1 else 0)
-    | .comp .greater_equal, .byte lv, .byte rv => return .byte (if lv >= rv then 1 else 0)
+    | .comp .lt, .byte lv, .byte rv => return .byte (if lv < rv then 1 else 0)
+    | .comp .gt, .byte lv, .byte rv => return .byte (if lv > rv then 1 else 0)
+    | .comp .eq, .byte lv, .byte rv => return .byte (if lv = rv then 1 else 0)
+    | .comp .ne, .byte lv, .byte rv => return .byte (if lv != rv then 1 else 0)
+    | .comp .le, .byte lv, .byte rv => return .byte (if lv <= rv then 1 else 0)
+    | .comp .ge, .byte lv, .byte rv => return .byte (if lv >= rv then 1 else 0)
 
     | .add, .const lv, .const rv => return .const (lv + rv)
     | .sub, .const lv, .const rv => return .const (lv - rv)
@@ -50,12 +50,12 @@ def expr_folder (e : Expr) : StateM Context Expr := do
     | .and, .const lv, .const rv => return .const (lv &&& rv)
     | .or , .const lv, .const rv => return .const (lv ||| rv)
     | .xor, .const lv, .const rv => return .const (lv ^^^ rv)
-    | .comp .less,          .const lv, .const rv => return .byte (if lv < rv then 1 else 0)
-    | .comp .greater,       .const lv, .const rv => return .byte (if lv > rv then 1 else 0)
-    | .comp .equal,         .const lv, .const rv => return .byte (if lv = rv then 1 else 0)
-    | .comp .not_equal,     .const lv, .const rv => return .byte (if lv != rv then 1 else 0)
-    | .comp .less_equal,    .const lv, .const rv => return .byte (if lv <= rv then 1 else 0)
-    | .comp .greater_equal, .const lv, .const rv => return .byte (if lv >= rv then 1 else 0)
+    | .comp .lt, .const lv, .const rv => return .byte (if lv < rv then 1 else 0)
+    | .comp .gt, .const lv, .const rv => return .byte (if lv > rv then 1 else 0)
+    | .comp .eq, .const lv, .const rv => return .byte (if lv = rv then 1 else 0)
+    | .comp .ne, .const lv, .const rv => return .byte (if lv != rv then 1 else 0)
+    | .comp .le, .const lv, .const rv => return .byte (if lv <= rv then 1 else 0)
+    | .comp .ge, .const lv, .const rv => return .byte (if lv >= rv then 1 else 0)
 
     | .add, l, .const 0
     | .sub, l, .const 0
@@ -115,13 +115,13 @@ def stmt_folder (s : Stmt) : StateM Context (Option Stmt) := do
   | .move dest e =>
     match e.data with
     | .byte b =>
-      let _ ← set_value dest.data (.byte b)
+      let _ ← setValue dest.data (.byte b)
       return s
     | .const n =>
-      let _ ← set_value dest.data (.const n)
+      let _ ← setValue dest.data (.const n)
       return s
     | .temp t =>
-      let _ ← set_value dest.data (.copy t)
+      let _ ← setValue dest.data (.copy t)
       return s
     | _ => return s
 
@@ -169,7 +169,7 @@ def stmt_folder (s : Stmt) : StateM Context (Option Stmt) := do
   return s
 
 def run (p : Prog) : Prog := (
-    StmtRewriter.rewriteM_stmt (fun s => do
-      stmt_folder (← ExprRewriter.rewriteM_expr expr_folder s)
+    StmtRewriter.rewriteStmtM (fun s => do
+      stmt_folder (← ExprRewriter.rewriteExprM exprFolder s)
     ) p
   ) ({} : Context) |>.fst

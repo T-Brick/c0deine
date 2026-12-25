@@ -12,7 +12,60 @@ import Wasm.Notation
 import Wasm.Text.Module
 import Wasm.Binary.Module
 
-namespace C0deine.Target.Wasm
+namespace C0deine
+
+def Label.toWasmIdent (l : Label) : Wasm.Text.Ident :=
+  { name := toString l
+  , name_nonempty    := fun h₁ => by
+      cases h₂ : l.name
+      <;> simp only [toString, Nat.toString_eq_repr, h₂] at h₁
+      case none =>
+        have := String.append_eq_empty_iff.mp h₁ |>.left
+        contradiction
+      case some =>
+        sorry
+  , name_valid_chars := by sorry
+  }
+
+def Label.toWasmLoopBreak (l : Label) : Wasm.Text.Ident :=
+  { name := toString l ++ "_break"
+  , name_nonempty    := fun h₁ => by
+      have := String.append_eq_empty_iff.mp h₁ |>.right
+      contradiction
+  , name_valid_chars := by sorry
+  }
+
+def ValueSize.wasmValType : ValueSize → Wasm.Syntax.Typ.Val
+  | .byte   => .num .i32
+  | .word   => .num .i32
+  | .double => .num .i32
+  | .quad   => .num .i64
+
+def Temp.toWasmIdent (temp : Temp) : Wasm.Text.Ident :=
+  let temp := { temp with ssa_number := .none }
+  { name := temp.toRawString
+  , name_nonempty := by
+      simp only [Temp.toRawString, Nat.toString_eq_repr, ne_eq]
+      cases temp.name
+      <;> cases temp.ssa_number
+      <;> simp only [String.append_eq_empty_iff, Nat.repr_ne_empty, and_false,
+                     false_and, not_false_eq_true]
+  , name_valid_chars := by sorry
+  }
+
+def SizedTemp.toWasmIdent (stemp : SizedTemp) : Wasm.Text.Ident :=
+  let temp := { stemp.temp with ssa_number := .none }
+  { name := s!"{temp.toRawString}^{stemp.size}"
+  , name_nonempty := fun h₁ => by
+      have := String.append_eq_empty_iff.mp h₁
+        |>.left
+        |> String.append_eq_empty_iff.mp
+        |>.right
+      contradiction
+  , name_valid_chars := by sorry
+  }
+
+namespace Target.Wasm
 
 open Numbers Wasm.Text Wasm.Text.Instr Wasm.Syntax.Instr.Numeric
   Wasm.Syntax.Instr.Memory

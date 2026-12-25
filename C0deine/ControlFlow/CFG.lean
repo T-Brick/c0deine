@@ -65,7 +65,7 @@ instance : Hashable (Block α β) where hash b := hash b.label
   | .loop => true
   | _     => false
 
-@[inline] def Block.after_loop (b : Block α β) : Bool :=
+@[inline] def Block.afterLoop (b : Block α β) : Bool :=
   match b.type with
   | .afterLoop => true
   | _          => false

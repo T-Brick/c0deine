@@ -10,7 +10,7 @@ import C0deine.Ast.Statics
 
 namespace C0deine.Ast.Dynamics
 
-open Numbers Ast Statics
+open Ast Statics Operators
 
 inductive Exception
 | memory
@@ -23,7 +23,7 @@ inductive Address
 deriving Inhabited, Repr
 
 inductive Value
-| num  : Numbers.Int32 → Value
+| num  : Int32 → Value
 | char : Char → Value
 | str  : String → Value
 | «true» | «false»
@@ -35,7 +35,7 @@ deriving Inhabited
 
 inductive BinOp
 | int (op : BinOp.Int)
-| cmp (op : Comparator)
+| cmp (op : BinOp.Cmp)
 
 inductive TypeValue : Value → Statics.Typ → Prop
 | num     : TypeValue (.num  i) .int
@@ -117,7 +117,7 @@ inductive DynResult : Prop
 | exec_seq : List Stmt → Cont r → DynResult
 | exn      : Exception → DynResult
 | nop      : Cont r → DynResult -- maybe move into AST
-| res      : Numbers.Int32 → DynResult
+| res      : Int32 → DynResult
 
 
 def Environment := Symbol → Option Value
@@ -167,13 +167,13 @@ end Heap
 
 inductive Step.UnOp : UnOp → Value → Value → Prop
 | int_neg : UnOp (.int .neg)  (.num c) (.num (-c))
-| int_not : UnOp (.int .not)  (.num c) (.num c.not)
-| neg_t   : UnOp (.bool .neg) (.true)  (.false)
-| neg_f   : UnOp (.bool .neg) (.false) (.true)
+| int_not : UnOp (.int .not)  (.num c) (.num (~~~c))
+| neg_t   : UnOp (.bool .not) (.true)  (.false)
+| neg_f   : UnOp (.bool .not) (.false) (.true)
 
-def Step.ofNum : Numbers.Int32 → Value ⊕ Exception := .inl ∘ .num
+def Step.ofNum : Int32 → Value ⊕ Exception := .inl ∘ .num
 
-def Step.ofNum_exn : Option Numbers.Int32 → Value ⊕ Exception
+def Step.ofNum_exn : Option Int32 → Value ⊕ Exception
   | .none => .inr .arithmetic
   | .some i => .inl (.num i)
 
@@ -192,12 +192,12 @@ inductive Step.BinOp : Value → BinOp → Value → Value ⊕ Exception → Pro
 | or  : BinOp (.num c₁) (.int .or)            (.num c₂) (ofNum (c₁ ||| c₂))
 | lsh : BinOp (.num c₁) (.int .lsh)           (.num c₂) (ofNum (c₁ <<< c₂))
 | rsh : BinOp (.num c₁) (.int .rsh)           (.num c₂) (ofNum (c₁ >>> c₂))
-| lt  : BinOp (.num c₁) (.cmp .less)          (.num c₂) (bool (c₁ < c₂))
-| gt  : BinOp (.num c₁) (.cmp .greater)       (.num c₂) (bool (c₁ > c₂))
-| eq  : BinOp (.num c₁) (.cmp .equal)         (.num c₂) (bool (c₁ = c₂))
-| ne  : BinOp (.num c₁) (.cmp .not_equal)     (.num c₂) (bool (c₁ ≠ c₂))
-| le  : BinOp (.num c₁) (.cmp .less_equal)    (.num c₂) (bool (c₁ ≤ c₂))
-| ge  : BinOp (.num c₁) (.cmp .greater_equal) (.num c₂) (bool (c₁ ≥ c₂))
+| lt  : BinOp (.num c₁) (.cmp .lt)          (.num c₂) (bool (c₁ < c₂))
+| gt  : BinOp (.num c₁) (.cmp .gt)       (.num c₂) (bool (c₁ > c₂))
+| eq  : BinOp (.num c₁) (.cmp .eq)         (.num c₂) (bool (c₁ = c₂))
+| ne  : BinOp (.num c₁) (.cmp .ne)     (.num c₂) (bool (c₁ ≠ c₂))
+| le  : BinOp (.num c₁) (.cmp .le)    (.num c₂) (bool (c₁ ≤ c₂))
+| ge  : BinOp (.num c₁) (.cmp .gt) (.num c₂) (bool (c₁ ≥ c₂))
 
 structure State (p : Prog) where
   Δ : ProgTc p

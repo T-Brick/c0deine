@@ -3,7 +3,7 @@ import C0deine.Experimental.Prover.SyntaxTree.Pst
 
 namespace C0deine.Pst.Dynamics
 
-open Numbers Tst
+open Tst Operators
 
 /- TODO: should be abstracted for the various dynamics -/
 inductive Exception
@@ -42,7 +42,7 @@ def Value.ofBool : Bool → Value
 
 inductive BinOp
 | int (op : BinOp.Int)
-| cmp (op : Comparator)
+| cmp (op : BinOp.Cmp)
 
 open Typ.Notation in
 inductive TypeValue : Value → Typ → Type
@@ -84,19 +84,19 @@ inductive Cont : Cont.Res → Type
 | binop_int₁                                               -- _ ⊕ e
   : BinOp.Int → Expr → Cont .val → Cont .val
 | binop_eq₁
-  : Comparator → Expr → Cont .val → Cont .val
+  : BinOp.Cmp → Expr → Cont .val → Cont .val
 | binop_rel_int₁
-  : Comparator → Expr → Cont .val → Cont .val
+  : BinOp.Cmp → Expr → Cont .val → Cont .val
 | binop_rel_char₁
-  : Comparator → Expr → Cont .val → Cont .val
+  : BinOp.Cmp → Expr → Cont .val → Cont .val
 | binop_int₂                                               -- c ⊕ _
   : Value → BinOp.Int → Cont .val → Cont .val
 | binop_eq₂
-  : Value → Comparator → Cont .val → Cont .val
+  : Value → BinOp.Cmp → Cont .val → Cont .val
 | binop_rel_int₂
-  : Value → Comparator → Cont .val → Cont .val
+  : Value → BinOp.Cmp → Cont .val → Cont .val
 | binop_rel_char₂
-  : Value → Comparator → Cont .val → Cont .val
+  : Value → BinOp.Cmp → Cont .val → Cont .val
 | and                                                      -- _ && e
   : Expr → Cont .val → Cont .val
 | or                                                       -- _ || e
@@ -166,7 +166,7 @@ def find! (η : Environment) (x : Symbol) : Value :=
   | .none   => panic! s!"var not found"
   | .some v => v
 
-def ofLists (params : List (Typ.Typed Symbol))
+def ofLists (params : List (Typed Symbol))
             (vargs : List Value)
             : Environment :=
   List.zip params vargs
@@ -225,8 +225,8 @@ end Heap
 inductive Step.UnOp : UnOp → Value → Value → Prop
 | int_neg : UnOp (.int .neg)  (.num c) (.num (-c))
 | int_not : UnOp (.int .not)  (.num c) (.num (~~~c))
-| neg_t   : UnOp (.bool .neg) (.true)  (.false)
-| neg_f   : UnOp (.bool .neg) (.false) (.true)
+| neg_t   : UnOp (.bool .not) (.true)  (.false)
+| neg_f   : UnOp (.bool .not) (.false) (.true)
 
 
 def Step.ofNum : _root_.Int32 → Value ⊕ Exception := .inl ∘ .num
@@ -256,13 +256,13 @@ inductive Step.BinOp.Int : Value → BinOp.Int → Value → Value ⊕ Exception
   | true  => .true
   | false => .false
 
-inductive Step.BinOp.Cmp : Value → Comparator → Value → Value → Prop
-| lt  : BinOp.Cmp (.num c₁) (.less         ) (.num c₂) (ofBool (c₁ < c₂))
-| gt  : BinOp.Cmp (.num c₁) (.greater      ) (.num c₂) (ofBool (c₁ > c₂))
-| eq  : BinOp.Cmp (.num c₁) (.equal        ) (.num c₂) (ofBool (c₁ = c₂))
-| ne  : BinOp.Cmp (.num c₁) (.not_equal    ) (.num c₂) (ofBool (c₁ ≠ c₂))
-| le  : BinOp.Cmp (.num c₁) (.less_equal   ) (.num c₂) (ofBool (c₁ ≤ c₂))
-| ge  : BinOp.Cmp (.num c₁) (.greater_equal) (.num c₂) (ofBool (c₁ ≥ c₂))
+inductive Step.BinOp.Cmp : Value → BinOp.Cmp → Value → Value → Prop
+| lt  : BinOp.Cmp (.num c₁) (.lt) (.num c₂) (ofBool (c₁ < c₂))
+| gt  : BinOp.Cmp (.num c₁) (.gt) (.num c₂) (ofBool (c₁ > c₂))
+| eq  : BinOp.Cmp (.num c₁) (.eq) (.num c₂) (ofBool (c₁ = c₂))
+| ne  : BinOp.Cmp (.num c₁) (.ne) (.num c₂) (ofBool (c₁ ≠ c₂))
+| le  : BinOp.Cmp (.num c₁) (.le) (.num c₂) (ofBool (c₁ ≤ c₂))
+| ge  : BinOp.Cmp (.num c₁) (.ge) (.num c₂) (ofBool (c₁ ≥ c₂))
 
 
 structure State where
@@ -371,10 +371,10 @@ inductive Step.Expr : State → State → Prop
   : Expr (H; S; η |= .eval (.null)     K)
          (H; S; η |= .val  (.addr .null) K)
 | unop_int
-  : Expr (H; S; η |= .eval (.unop_int op e) K)
+  : Expr (H; S; η |= .eval (.unopInt op e) K)
          (H; S; η |= .eval e.data (.unop_int op K))
 | unop_bool
-  : Expr (H; S; η |= .eval (.unop_bool op e) K)
+  : Expr (H; S; η |= .eval (.unopBool op e) K)
          (H; S; η |= .eval e.data (.unop_bool op K))
 | unop_int_res
   : Step.UnOp (.int op) c v
@@ -385,7 +385,7 @@ inductive Step.Expr : State → State → Prop
   → Expr (H; S; η |= .val c (.unop_bool op K))
          (H; S; η |= .val v K)
 | binop_int₁
-  : Expr (H; S; η |= .eval (.binop_int op ⟨(int), e₁⟩ ⟨(int), e₂⟩) K)
+  : Expr (H; S; η |= .eval (.binopInt op ⟨(int), e₁⟩ ⟨(int), e₂⟩) K)
           (H; S; η |= .eval e₁ (.binop_int₁ op e₂ K))
 | binop_int₂
   : Expr (H; S; η |= .val c₁ (.binop_int₁ op e₂ K))
@@ -399,7 +399,7 @@ inductive Step.Expr : State → State → Prop
   → Expr (H; S; η |= .val c₂ (.binop_int₂ c₁ op K))
           (H; S; η |= .exn exn)
 | binop_eq₁
-  : Expr (H; S; η |= .eval (.binop_eq op e₁ e₂) K)
+  : Expr (H; S; η |= .eval (.binopEq op e₁ e₂) K)
           (H; S; η |= .eval e₁.data (.binop_eq₁ op e₂.data K))
 | binop_eq₂
   : Expr (H; S; η |= .val c₁ (.binop_eq₁ op e₂ K))
@@ -409,7 +409,7 @@ inductive Step.Expr : State → State → Prop
   → Expr (H; S; η |= .val c₂ (.binop_eq₂ c₁ op K))
           (H; S; η |= .val v K)
 | binop_rel_int₁
-  : Expr (H; S; η |= .eval (.binop_rel_int op e₁ e₂) K)
+  : Expr (H; S; η |= .eval (.binopCmpInt op e₁ e₂) K)
           (H; S; η |= .eval e₁.data (.binop_rel_int₁ op e₂.data K))
 | binop_rel_int₂
   : Expr (H; S; η |= .val c₁ (.binop_rel_int₁ op e₂ K))
@@ -419,7 +419,7 @@ inductive Step.Expr : State → State → Prop
   → Expr (H; S; η |= .val c₂ (.binop_rel_int₂ c₁ op K))
           (H; S; η |= .val v K)
 | binop_rel_char₁
-  : Expr (H; S; η |= .eval (.binop_rel_char op e₁ e₂) K)
+  : Expr (H; S; η |= .eval (.binopCmpChar op e₁ e₂) K)
           (H; S; η |= .eval e₁.data (.binop_rel_char₁ op e₂.data K))
 | binop_rel_char₂
   : Expr (H; S; η |= .val c₁ (.binop_rel_char₁ op e₂ K))
@@ -429,7 +429,7 @@ inductive Step.Expr : State → State → Prop
   → Expr (H; S; η |= .val c₂ (.binop_rel_char₂ c₁ op K))
           (H; S; η |= .val v K)
 | and₁
-  : Expr (H; S; η |= .eval (.binop_bool .and e₁ e₂) K)
+  : Expr (H; S; η |= .eval (.binopBool .and e₁ e₂) K)
           (H; S; η |= .eval e₁.data (.and e₂.data K))
 | and₂
   : Expr (H; S; η |= .val .true (.and e₂ K))
@@ -438,7 +438,7 @@ inductive Step.Expr : State → State → Prop
   : Expr (H; S; η |= .val .false (.and e₂ K))
           (H; S; η |= .val .false K)
 | or₁
-  : Expr (H; S; η |= .eval (.binop_bool .or e₁ e₂) K)
+  : Expr (H; S; η |= .eval (.binopBool .or e₁ e₂) K)
           (H; S; η |= .eval e₁.data (.or e₂.data K))
 | or₂
   : Expr (H; S; η |= .val .false (.or e₂ K))
@@ -462,7 +462,7 @@ inductive Step.Expr : State → State → Prop
   → Expr (H ; S; η |= .eval (.alloc τ) K)
          (H'; S; η |= .val (.addr a) K)
 | alloc_array
-  : Expr (H; S; η |= .eval (.alloc_array τ e) K)
+  : Expr (H; S; η |= .eval (.allocArray τ e) K)
          (H; S; η |= .eval e.data (.alloc_arr τ K))
 | alloc_array_lt_zero
   : n < 0
@@ -532,12 +532,12 @@ inductive Step.Stmt : State → State → Prop
   : Stmt (H; S; η |= .exec (.decl ⟨τ, x⟩ body) K)
          (H; S; (η.update x .nothing) |= .nop (Cont.consStmtList K body))
 | decl_assn
-  : Stmt (H; S; η |= .exec (.decl_init ⟨τ, x⟩ e body) K)
+  : Stmt (H; S; η |= .exec (.declInit ⟨τ, x⟩ e body) K)
          (H; S; (η.update x .nothing) |=
             .eval e.data (.assn_var x (Cont.consStmtList K body))
          )
 | assn_var_eq₁
-  : Stmt (H; S; η |= .exec (.assign_var ⟨_, .var x⟩ e) K)
+  : Stmt (H; S; η |= .exec (.assignVar ⟨_, .var x⟩ e) K)
          (H; S; η |= .eval e.data (.assn_var x K))
 | assn_var_eq₂
   : Stmt (H; S; η |= .val v (.assn_var x K))
@@ -587,7 +587,7 @@ inductive Step.Stmt : State → State → Prop
           .exec (.ite e (body ++ (.while e annos body) :: .nil) .nil) K
          )
 | return_val₁
-  : Stmt (H; S; η |= .exec (.return_tau e) K)
+  : Stmt (H; S; η |= .exec (.returnTau e) K)
          (H; S; η |= .eval e.data .return)
 | return_main
   : Stmt (H; .nil; η |= .val (.num c) .return)
@@ -596,7 +596,7 @@ inductive Step.Stmt : State → State → Prop
   : Stmt (H; (frame :: S); η |= .val v .return)
          (H; S; frame.environment |= .val v frame.continuation)
 | return_none
-  : Stmt (H; (frame :: S); η |= .exec (.return_void) K)
+  : Stmt (H; (frame :: S); η |= .exec (.returnVoid) K)
          (H; S; frame.environment |= .nop frame.continuation)
 | assert
   : Stmt (H; S; η |= .exec (.assert e) K)

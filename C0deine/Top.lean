@@ -9,7 +9,7 @@ import Cli
 
 namespace C0deine.Top
 
-def version := "v25.11.0"
+def version := "v26.12.0"
 
 open Cli Directive
 
@@ -145,14 +145,14 @@ def runFrontend
     : IO (Option (Tst.Prog × Config × Context.State)) := do
   let inputsCat := inputs.map (Config.Library.src)
   let libsCat :=
-    (← libs.mapM (Use.find_lib config ·.toString)).flatten |>.eraseDups
+    (← libs.mapM (Use.findLibrary config ·.toString)).flatten |>.eraseDups
   let cats := (inputsCat.reverse ++ libsCat).reverse
   let files := inputs ++ libs
 
   let sources ←
     match str_src with
-    | some src => Use.find_files_from_source config [] cats files src
-    | none     => Use.find_files_from_file config [] cats files
+    | some src => Use.findFilesFromSources config [] cats files src
+    | none     => Use.findFilesFromFiles config [] cats files
 
   let init_parsed : Use.ParsedC0 :=
     ⟨config, [], [], .empty, .new (¬config.lang.under .c0)⟩
@@ -190,7 +190,7 @@ def runFrontend
     vprintln "typechecked!"
     if config.contractPurity then
       vprintln "checking purity..."
-      let _ ← IO.ofExcept <| Type.Purity.check_purity tst
+      let _ ← IO.ofExcept <| Type.Purity.checkPurity tst
     return some (tst, config, ctx)
 
 
@@ -342,4 +342,4 @@ def topCmd : Cmd := `[Cli|
   ARGS:
     ...inputs : String;      "The input files"
 ]
-where emitMessage := s!"Specify compilation target\n{Target.supported_str}"
+where emitMessage := s!"Specify compilation target\n{Target.supportedStr}"

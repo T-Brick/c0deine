@@ -3,9 +3,10 @@
    having typed annotations. Types are dealiased in this representation.
    - Thea Brick
  -/
-import C0deine.Type.SyntaxTree.Context
-import C0deine.Type.SyntaxTree.Expr
-import C0deine.Type.SyntaxTree.LValue
-import C0deine.Type.SyntaxTree.Anno
-import C0deine.Type.SyntaxTree.Stmt
-import C0deine.Type.SyntaxTree.Decl
+module
+public import C0deine.Type.SyntaxTree.Context
+public import C0deine.Type.SyntaxTree.Expr
+public import C0deine.Type.SyntaxTree.LValue
+public import C0deine.Type.SyntaxTree.Anno
+public import C0deine.Type.SyntaxTree.Stmt
+public import C0deine.Type.SyntaxTree.Decl

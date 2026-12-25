@@ -2,11 +2,12 @@
    Represntation of x86-64 registers that can be used throughout IRs.
    - Thea Brick
  -/
-import C0deine.Utils.ValueSize
+module
+public import C0deine.Utils.ValueSize
 
 namespace C0deine
 
-inductive Register
+public inductive Register
 | rax
 | rbx
 | rcx
@@ -26,24 +27,24 @@ inductive Register
 
 namespace Register
 
-def num_registers := 16
-def return_val    := rax
-def stack_pointer := rsp
-def base_pointer := rbp
-def arg_registers := [rdi, rsi, rdx, rcx, r8, r9]
+public def num_registers := 16
+public def return_val    := rax
+public def stack_pointer := rsp
+public def base_pointer := rbp
+public def arg_registers := [rdi, rsi, rdx, rcx, r8, r9]
 -- rbp is included but we are using as base pointer
-def callee_saved  := [rbx, r12, r13, r14, r15]
+public def callee_saved  := [rbx, r12, r13, r14, r15]
 -- r11 is also caller saved but we aren't using it so we exclude
-def caller_saved  := [rdi, rsi, rdx, rcx, r8, r9, r10, rax]
+public def caller_saved  := [rdi, rsi, rdx, rcx, r8, r9, r10, rax]
 
 
-def assignable := [rdi, rsi, rdx, rcx, r8, r9, r10, rax, rbx, r12, r13, r14, r15]
-def swap_reg := r11
-def base_reg := r9
-def index_reg := r10
+public def assignable := [rdi, rsi, rdx, rcx, r8, r9, r10, rax, rbx, r12, r13, r14, r15]
+public def swap_reg := r11
+public def base_reg := r9
+public def index_reg := r10
 
 
-def byteRegisterString : Register → String
+public def byteRegisterString : Register → String
   | rax => "%al"
   | rbx => "%bl"
   | rcx => "%cl"
@@ -61,7 +62,7 @@ def byteRegisterString : Register → String
   | r14 => "%r14b"
   | r15 => "%r15b"
 
-def wordRegisterString : Register → String
+public def wordRegisterString : Register → String
   | rax => "%ax"
   | rbx => "%bx"
   | rcx => "%cx"
@@ -79,7 +80,7 @@ def wordRegisterString : Register → String
   | r14 => "%r14w"
   | r15 => "%r15w"
 
-def doubleRegisterString : Register → String
+public def doubleRegisterString : Register → String
   | rax => "%eax"
   | rbx => "%ebx"
   | rcx => "%ecx"
@@ -97,7 +98,7 @@ def doubleRegisterString : Register → String
   | r14 => "%r14d"
   | r15 => "%r15d"
 
-def quadRegisterString : Register → String
+public def quadRegisterString : Register → String
   | rax => "%rax"
   | rbx => "%rbx"
   | rcx => "%rcx"
@@ -115,23 +116,23 @@ def quadRegisterString : Register → String
   | r14 => "%r14"
   | r15 => "%r15"
 
-instance : ToString (Register) where toString := quadRegisterString
+public instance : ToString (Register) where toString := quadRegisterString
 
 end Register
 
 
-def SizedRegister := Sized Register
+@[expose] public def SizedRegister := Sized Register
 
 namespace SizedRegister
 
-def register (sreg : SizedRegister) : Register := sreg.data
+public def register (sreg : SizedRegister) : Register := sreg.data
 
-def toString (sreg : SizedRegister) : String :=
+public def toString (sreg : SizedRegister) : String :=
   match sreg.size with
   | .byte => Register.byteRegisterString sreg.register
   | .word => Register.wordRegisterString sreg.register
   | .double => Register.doubleRegisterString sreg.register
   | .quad => Register.quadRegisterString sreg.register
-instance : ToString (SizedRegister) where toString := SizedRegister.toString
+public instance : ToString (SizedRegister) where toString := SizedRegister.toString
 
 end SizedRegister

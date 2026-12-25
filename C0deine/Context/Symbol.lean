@@ -2,20 +2,22 @@
    Utilities for creating fresh symbols.
    - James Gallicchio
  -/
+module
+public import Lean
 import C0deine.AuxDefs
 
 namespace C0deine
 
-structure Symbol where
+public structure Symbol where
   name : String
   id : UInt64
 deriving DecidableEq, Inhabited, Repr, Lean.ToExpr
 
-instance : ToString Symbol where toString s := s.name
-instance : Hashable Symbol where hash s := hash s.id
-instance : Ord Symbol where compare s1 s2 := Ord.compare s1.id s2.id
+public instance : ToString Symbol where toString s := s.name
+public instance : Hashable Symbol where hash s := hash s.id
+public instance : Ord Symbol where compare s1 s2 := Ord.compare s1.id s2.id
 
-def Symbol.main : Symbol := ⟨"main", 0⟩
+public def Symbol.main : Symbol := ⟨"main", 0⟩
 
-@[reducible] def Symbol.Map (α : Type) := Std.HashMap Symbol α
-def Symbol.Map.empty : Symbol.Map α  := Std.HashMap.emptyWithCapacity
+@[reducible, expose] public def Symbol.Map (α : Type) := Std.HashMap Symbol α
+public def Symbol.Map.empty : Symbol.Map α  := Std.HashMap.emptyWithCapacity

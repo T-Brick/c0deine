@@ -3,9 +3,10 @@
    generated from the 2-address abstract assembly.
    - Thea Brick
 -/
+module
 import C0deine.Context.Label
-import C0deine.Utils.Register
-import C0deine.Utils.Comparison
+import C0deine.X86.Register
+import C0deine.Utils.Operators
 
 namespace C0deine.Target.X86
 
@@ -67,9 +68,9 @@ inductive Instr
 | sar (src dest : Operand) (size : ValueSize)
 | cdq
 | cmp (lhs : Operand) (rhs : Operand) (size : ValueSize)
-| setcc (cc : Comparator) (dest : Operand)
+| setcc (cc : Operators.BinOp.Cmp) (dest : Operand)
 | jmp (lbl : Label)
-| jcc (cc : Comparator) (lbl : Label)
+| jcc (cc : Operators.BinOp.Cmp) (lbl : Label)
 | call (lbl : Label)
 | ret
 | push (src : Operand)
@@ -112,11 +113,11 @@ def Instr.toString : Instr → String
   | cdq => "\tcdq"
   | cmp (lhs : Operand) (rhs : Operand) size =>
       Instr.binopToString s!"cmp{size}" lhs rhs
-  | setcc (cc : Comparator) (dest : Operand) =>
+  | setcc (cc : Operators.BinOp.Cmp) (dest : Operand) =>
       s!"\tset{cc}\t\t{dest}"
   | jmp (lbl : Label) =>
       s!"\tjmp\t\t{lbl}"
-  | jcc (cc : Comparator) (lbl : Label) =>
+  | jcc (cc : Operators.BinOp.Cmp) (lbl : Label) =>
       s!"\tjmp{cc}\t\t{lbl}"
   | call (lbl : Label) =>
       s!"\tcall\t\t{lbl}"

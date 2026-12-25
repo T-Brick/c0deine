@@ -10,7 +10,6 @@ import C0deine.Context.Context
 import C0deine.Context.Temp
 import C0deine.Context.Label
 import C0deine.Config.Config
-import C0deine.Utils.Comparison
 import C0deine.ControlFlow.Relooper
 import C0deine.Wasm.Wasm
 import Wasm.Notation
@@ -21,30 +20,30 @@ open Numbers Wasm.Text Wasm.Text.Instr Wasm.Syntax.Instr.Numeric
   Wasm.Syntax.Instr.Memory
 
 open Wasm.Text.Notation in
-def pure_binop (op : IrTree.PureBinop) : Instr :=
+def pureBinop (op : IrTree.PureBinop) : Instr :=
   match op with
-  | .add                 => >>wat_instr| i32.add <<
-  | .sub                 => >>wat_instr| i32.sub <<
-  | .mul                 => >>wat_instr| i32.mul <<
-  | .and                 => >>wat_instr| i32.and <<
-  | .xor                 => >>wat_instr| i32.xor <<
-  | .or                  => >>wat_instr| i32.or  <<
-  | .comp .less          => >>wat_instr| i32.lt_s<<
-  | .comp .greater       => >>wat_instr| i32.gt_s<<
-  | .comp .equal         => >>wat_instr| i32.eq  <<
-  | .comp .not_equal     => >>wat_instr| i32.ne  <<
-  | .comp .less_equal    => >>wat_instr| i32.le_s<<
-  | .comp .greater_equal => >>wat_instr| i32.ge_s<<
+  | .add      => >>wat_instr| i32.add <<
+  | .sub      => >>wat_instr| i32.sub <<
+  | .mul      => >>wat_instr| i32.mul <<
+  | .and      => >>wat_instr| i32.and <<
+  | .xor      => >>wat_instr| i32.xor <<
+  | .or       => >>wat_instr| i32.or  <<
+  | .comp .lt => >>wat_instr| i32.lt_s<<
+  | .comp .gt => >>wat_instr| i32.gt_s<<
+  | .comp .eq => >>wat_instr| i32.eq  <<
+  | .comp .ne => >>wat_instr| i32.ne  <<
+  | .comp .le => >>wat_instr| i32.le_s<<
+  | .comp .ge => >>wat_instr| i32.ge_s<<
 
 open Wasm.Text.Notation in
-def effect_binop (op : IrTree.EffectBinop) : Instr :=
+def effectBinop (op : IrTree.EffectBinop) : Instr :=
   match op with
   | .div => >>wat_instr| i32.div_s<<
   | .mod => >>wat_instr| i32.rem_s<<
   | .lsh => >>wat_instr| i32.shl  <<
   | .rsh => >>wat_instr| i32.shr_s<<
 
-partial def texpr (te : Typ.Typed IrTree.Expr) : List Instr :=
+partial def texpr (te : Typed IrTree.Expr) : List Instr :=
   match te.data with
   | .byte b       => [i32_const (Unsigned.ofNat b.toNat)]
   | .const i      => [i32_const (Signed.ofInt (i.toInt))]
@@ -53,7 +52,7 @@ partial def texpr (te : Typ.Typed IrTree.Expr) : List Instr :=
   | .binop op l r =>
     let l' := texpr l
     let r' := texpr r
-    let op' := pure_binop op
+    let op' := pureBinop op
     l'.append r' |>.append [op']
   | .and l r =>
     let l' := texpr l
@@ -177,7 +176,7 @@ def stmt : IrTree.Stmt → List Instr
   | .effect dest op lhs rhs =>
     let lhs' := texpr lhs
     let rhs' := texpr rhs
-    let op'  := effect_binop op
+    let op'  := effectBinop op
     lhs' ++ rhs' ++ [op', locl (.set (stemp dest))]
 
   | .call dest name args    =>
@@ -244,10 +243,10 @@ def stmt : IrTree.Stmt → List Instr
   | .error te =>
     texpr te |>.append [Plain.call (label Label.error), Plain.unreachable]
 
-partial def find_cjump
+partial def findCJump
     (f : IrTree.Func) : Option IrTree.BlockExit → Option (Temp × Label × Label)
   | .none => .none
-  | .some (.jump l) => find_cjump f (f.blocks.get? l |>.map (·.exit))
+  | .some (.jump l) => findCJump f (f.blocks.get? l |>.map (·.exit))
   | .some (.cjump t _ tt ff) => .some (t, tt, ff)
   | _ => .none
 
@@ -267,7 +266,7 @@ def debugger (config : Wasm.Config) (l : Label) : List Instr :=
     <<
   else []
 
-partial def func_body
+partial def funcBody
     (config : Wasm.Config)
     (f : IrTree.Func)
     (shape : ControlFlow.Relooper.Shape)
@@ -334,7 +333,7 @@ where
 
   | .multi left right next =>
     let lbls := ControlFlow.Relooper.Shape.getLabels shape
-    match left, right, lbls, find_cjump f priorExit with
+    match left, right, lbls, findCJump f priorExit with
     | .some l, .some r, [l_lbl, r_lbl], .some (ct, _tt, ff) =>
       let c_flip := if ff = l_lbl then [i32_eqz] else []
       let (l_instr, _l_exit) := traverse l .none loopBreak
@@ -368,11 +367,11 @@ where
   | .illegal _ => error s!"WASM Trans: Illegal shape {shape}!"
 
 -- todo: temp just to get things working
-partial def find_used_temps (instrs : List Instr) : List Ident :=
+partial def findUsedTemps (instrs : List Instr) : List Ident :=
   instrs.foldl (fun acc i =>
     match i with
-    | .block (.block _ _ body _ _)       => find_used_temps body ++ acc
-    | .block (.loop _ _ body _ _)        => find_used_temps body ++ acc
+    | .block (.block _ _ body _ _)       => findUsedTemps body ++ acc
+    | .block (.loop _ _ body _ _)        => findUsedTemps body ++ acc
     | .plain (.locl (.get (.name t)))  => t :: acc
     | .plain (.locl (.set (.name t)))  => t :: acc
     | .plain (.locl (.tee (.name t)))  => t :: acc
@@ -385,7 +384,7 @@ def func (config : Wasm.Config)
          (f : IrTree.Func)
          (shape : ControlFlow.Relooper.Shape)
          : Module.Function :=
-  let body := func_body config f shape
+  let body := funcBody config f shape
 
   let params : List Wasm.Text.Typ.Param :=
     f.args.map (fun st => (.some st.temp.toWasmIdent, .num .i32))
@@ -394,7 +393,7 @@ def func (config : Wasm.Config)
 
   let locals : List Wasm.Text.Module.Local :=
     let args := f.args.map (·.data.toWasmIdent)
-    find_used_temps body |> .filterMap (fun id =>
+    findUsedTemps body |> .filterMap (fun id =>
       if args.elem id then .none else .some ⟨.some id, .num .i32⟩
     )
 

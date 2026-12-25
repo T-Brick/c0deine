@@ -6,17 +6,17 @@ import C0deine.AuxDefs
 import C0deine.Type.Typ
 import C0deine.Context.Temp
 import C0deine.Context.Label
-import C0deine.Utils.Comparison
+import C0deine.Utils.Operators
 import C0deine.Utils.ValueSize
 import C0deine.ControlFlow.CFG
 
 namespace C0deine.IrTree
 
-open Typ Numbers
+open Typ
 
 inductive PureBinop
 | add | sub | mul | and | xor | or
-| comp : Comparator → PureBinop
+| comp : Operators.BinOp.Cmp → PureBinop
 deriving Repr, DecidableEq
 
 inductive EffectBinop
@@ -25,7 +25,7 @@ deriving Repr, DecidableEq
 
 inductive Expr
 | byte : UInt8 → Expr
-| const : _root_.Int32 → Expr
+| const : Int32 → Expr
 | temp : SizedTemp → Expr
 | memory : Nat → Expr
 | binop (op : PureBinop) (lhs rhs : Typed Expr)
@@ -88,9 +88,9 @@ structure Func extends ControlFlow.C0_CFG Stmt BlockExit where
   | .some b => b.loop
   | _       => false
 
-@[inline] def _root_.C0deine.Label.after_loop (f : Func) (l : Label) : Bool :=
+@[inline] def _root_.C0deine.Label.afterLoop (f : Func) (l : Label) : Bool :=
   match f.blocks.get? l with
-  | .some b => b.after_loop
+  | .some b => b.afterLoop
   | _       => false
 
 structure Prog where

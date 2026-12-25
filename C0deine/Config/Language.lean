@@ -2,9 +2,10 @@
    Source languages that c0deine can use.
    - Thea Brick
  -/
+module
 namespace C0deine
 
-inductive Language
+public inductive Language
 | l1    -- straight-line code
 | l2    -- control-flow
 | l3    -- functions, typedefs, function decs
@@ -12,20 +13,20 @@ inductive Language
 | c0    -- strings, chars, contracts
 | c1    -- casts, function pointers, generic pointers
 deriving Repr
-instance : Inhabited Language where default := .c0
+public instance : Inhabited Language where default := .c0
 
 namespace Language
 
-def toString : Language → String
+public def toString : Language → String
   | l1 => "l1"
   | l2 => "l2"
   | l3 => "l3"
   | l4 => "l4"
   | c0 => "c0"
   | c1 => "c1"
-instance : ToString Language where toString := Language.toString
+public instance : ToString Language where toString := Language.toString
 
-def toHeaderString : Language → String
+public def toHeaderString : Language → String
   | l1 => "h0"
   | l2 => "h0"
   | l3 => "h0"
@@ -33,7 +34,7 @@ def toHeaderString : Language → String
   | c0 => "h0"
   | c1 => "h1"
 
-def ofString (l : String) : Option Language :=
+public def ofString (l : String) : Option Language :=
   match l.toLower with
   | "l1" => some l1
   | "l2" => some l2
@@ -44,7 +45,7 @@ def ofString (l : String) : Option Language :=
   | _    => none
 
 -- s2 is under s1 if s2 is a strict subset of s1
-def under (s2 s1 : Language) : Bool :=
+public def under (s2 s1 : Language) : Bool :=
   match s1 with
   | .l1 => false
   | .l2 =>
@@ -65,7 +66,7 @@ def under (s2 s1 : Language) : Bool :=
     | _ => false
   | .c1 => false
 
-inductive StdLib
+public inductive StdLib
 | conio
 | file
 | args
@@ -77,7 +78,7 @@ inductive StdLib
 deriving Repr, Inhabited, DecidableEq
 
 -- Libraries we currently support/implement.
-def StdLib.supported : StdLib → Bool
+public def StdLib.supported : StdLib → Bool
   | conio  => true
   | file   => false
   | args   => false
@@ -87,7 +88,7 @@ def StdLib.supported : StdLib → Bool
   | rand   => false
   | util   => false
 
-def StdLib.toString : StdLib → String
+public def StdLib.toString : StdLib → String
   | conio  => "conio"
   | file   => "file"
   | args   => "args"
@@ -96,11 +97,11 @@ def StdLib.toString : StdLib → String
   | img    => "img"
   | rand   => "rand"
   | util   => "util"
-instance : ToString StdLib := ⟨StdLib.toString⟩
+public instance : ToString StdLib := ⟨StdLib.toString⟩
 
-def StdLib.toHeaderString : StdLib → String := (·.toString ++ ".h0")
+public def StdLib.toHeaderString : StdLib → String := (·.toString ++ ".h0")
 
-def StdLib.ofString : String → Option StdLib
+public def StdLib.ofString : String → Option StdLib
   | "conio"  => some .conio
   | "file"   => some .file
   | "args"   => some .args

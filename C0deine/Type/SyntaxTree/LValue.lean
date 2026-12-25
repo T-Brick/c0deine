@@ -3,14 +3,15 @@
    well typed by definition.
    - Thea Brick
  -/
-import C0deine.Type.SyntaxTree.Expr
+module
+public import C0deine.Type.SyntaxTree.Expr
 
 namespace C0deine.Tst
 
 open Typ
 
 open Typ.Notation in
-inductive LValue (Δ : GCtx) (Γ : FCtx) : Typ → Type
+public inductive LValue (Δ : GCtx) (Γ : FCtx) : Typ → Type
 | var   : (x : Symbol)
         → (Γ.syms x = .some (.var τ))
         → LValue Δ Γ τ
@@ -33,23 +34,23 @@ namespace LValue
 
 open Typ.Notation
 
-@[inline] def is_var : LValue Δ Γ τ → Bool
+@[inline, expose] public def isVar : LValue Δ Γ τ → Bool
   | .var _ _ => true | _ => false
-@[inline] def get_name
-    (lval : LValue Δ Γ τ) (h₁ : lval.is_var) : Symbol :=
+@[inline] public def getName
+    (lval : LValue Δ Γ τ) (h₁ : lval.isVar) : Symbol :=
   match h₂ : lval with
   | .var name _       => name
   | .dot _ _ _ _ _
   | .deref _ _
-  | .index _ _ _ _    => by simp [is_var] at h₁
+  | .index _ _ _ _    => by simp only [isVar, Bool.false_eq_true] at h₁
 
 
-structure Predicate (Δ : GCtx) (Γ : FCtx) (α : Type) where
+public structure Predicate (Δ : GCtx) (Γ : FCtx) (α : Type) where
   lval : (τ : Typ) → α → LValue Δ Γ τ → Option α
   expr : (τ : Typ) → α → Expr Δ Γ τ → Option α
 
 /- Assert that some predicate P applies to every sub-lvalue -/
-inductive Fold : {Δ : GCtx} → {Γ : FCtx}
+public inductive Fold : {Δ : GCtx} → {Γ : FCtx}
   → (P : LValue.Predicate Δ Γ α) → α → LValue Δ Γ τ → α → Prop
 | var
   : {a₁ a₂ : α}
@@ -77,7 +78,7 @@ inductive Fold : {Δ : GCtx} → {Γ : FCtx}
   → P.lval _ a₃ (.index hτ₁ hτ₂ l e) = some a₄
   → Fold P a₁ (.index hτ₁ hτ₂ l e) a₄
 
-def toExpr {τ : Typ} : LValue Δ Γ τ → Expr Δ Γ τ
+public def toExpr {τ : Typ} : LValue Δ Γ τ → Expr Δ Γ τ
   | .var x h        => .var x h
   | .dot hτ₁ lv f h₁ h₂ => .dot hτ₁ lv.toExpr f h₁ h₂
   | .deref hτ₁ lv       => .deref hτ₁ lv.toExpr
@@ -86,12 +87,13 @@ def toExpr {τ : Typ} : LValue Δ Γ τ → Expr Δ Γ τ
 
 end LValue
 
-def LValue.toString : LValue Δ Γ τ → String
+public def LValue.toString : LValue Δ Γ τ → String
   | .var name _        => s!"({name} : {τ})"
   | .dot _ e field _ _ => s!"({LValue.toString e}.{field} : {τ})"
   | .deref _ e         => s!"(*{LValue.toString e} : {τ})"
   | .index _ _ e i     => s!"({LValue.toString e}[{i}] : {τ})"
 
-instance : ToString (LValue Δ Γ τ) where toString := LValue.toString
-instance : ToString (List (Typed Symbol)) where
+public instance : ToString (LValue Δ Γ τ) where
+  toString := LValue.toString
+public instance : ToString (List (Typed Symbol)) where
   toString tss := tss.map Typed.toString |> String.intercalate ", "

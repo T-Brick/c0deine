@@ -2,39 +2,42 @@
    Settings for how the compiler should run that apply to all targets.
    - Thea Brick
  -/
-import C0deine.Config.Language
-import C0deine.Config.Targets
+module
+public import C0deine.Config.Language
+public import C0deine.Config.Targets
 
 namespace C0deine
 
-inductive Config.Setting
+public inductive Config.Setting
 | ignore
 | warning
 | error
 
-inductive Config.Library
+public inductive Config.Library
 | std  : Language.StdLib → (h : System.FilePath) → Library
 | src  : System.FilePath → Library
 | head : System.FilePath → Library
 deriving Repr, Inhabited, DecidableEq
 
-def Config.Library.toPath : Config.Library → System.FilePath
+public def Config.Library.toPath : Config.Library → System.FilePath
   | .std _ h => h
   | .src f   => f
   | .head h  => h
 
-def Config.Library.ofPath (p : System.FilePath) : Option Config.Library :=
+public def Config.Library.ofPath
+    (p : System.FilePath)
+    : Option Config.Library :=
   p.extension.map (fun ext =>
     if ext.startsWith "h" then .head p else .src p
   )
 
-instance : ToString Config.Library where
+public instance : ToString Config.Library where
   toString
     | .std std h => s!"std:  {std} {h}"
     | .src f     => s!"src:  {f}"
     | .head h    => s!"head: {h}"
 
-structure Config where
+public structure Config where
   verbose       : Bool
   lang          : Language
   emit          : Target
@@ -94,7 +97,7 @@ structure Config where
    -/
   uselessAllocs : Config.Setting
 
-instance : Inhabited Config where default :=
+public instance : Inhabited Config where default :=
   { verbose                := false
   , lang                   := default
   , emit                   := default

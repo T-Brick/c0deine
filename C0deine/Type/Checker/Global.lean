@@ -2,28 +2,30 @@
    Typechecking global declarations/definitions
    - Thea Brick
  -/
-import C0deine.Type.Checker.Stmt
+module
+public import C0deine.Type.Checker.Stmt
 
 namespace C0deine.Typechecker.Global
 
-structure Result (Δ : Tst.GCtx) where
+public structure Result (Δ : Tst.GCtx) where
   ctx    : GlobalCtx
   Δ'     : Tst.GCtx
   gdecl? : Option (Tst.GDecl Δ Δ')
 
-structure Result.List (Δ : Tst.GCtx) where
+public structure Result.List (Δ : Tst.GCtx) where
   ctx    : GlobalCtx
   Δ'     : Tst.GCtx
   gdecls : (Tst.GDecl.List Δ Δ')
 
 
-def func (ctx : GlobalCtx)
-         (extern : Bool)
-         (defining : Bool)
-         (name : Ast.Ident)
-         (ret : Option Ast.Typ)
-         (params : List Ast.Param)
-         : Except Error (GlobalCtx × FuncCtx × Option Typ) := do
+def func
+    (ctx : GlobalCtx)
+    (extern : Bool)
+    (defining : Bool)
+    (name : Ast.Ident)
+    (ret : Option Ast.Typ)
+    (params : List Ast.Param)
+    : Except Error (GlobalCtx × FuncCtx × Option Typ) := do
   let ret' ← ret.mapM (fun ret =>
       match Trans.type ctx ret with
       | some ret' => pure ret'
@@ -54,17 +56,22 @@ def fdecl (extern : Bool) (ctx : GlobalCtx) (f : Ast.FDecl)
   else
     let (ctx', fctx, ret) ← func ctx extern false f.name f.type f.params
     let params ← Trans.params fctx f.params
-    let init_Γ := Tst.FCtx.init Δ ret params
-    let init_set := Tst.Initialised.Acc.ofList (params.map (·.data))
-    let res ← Synth.Anno.func (Γ := init_Γ) (init_set := init_set) fctx f.annos
+    let startingFCtx := Tst.FCtx.init Δ ret params
+    let initialisedSet := Tst.Initialised.Acc.ofList (params.map (·.data))
+    let res ←
+      Synth.Anno.func
+        (Γ := startingFCtx)
+        (initialisedSet := initialisedSet)
+        fctx
+        f.annos
     let fdecl := Tst.GDecl.fdecl {
         ret
         name := f.name
         params
         annos := res.annos
-        initial_init := init_set
-        annos_init   := res.init
-        init_Γ := init_Γ
+        startingInitialiser := initialisedSet
+        annos_initialised   := res.init
+        startingFCtx        := startingFCtx
       }
     return ⟨{ctx' with calls := ctx'.calls.merge res.ctx.calls}, _, some fdecl⟩
 
@@ -75,30 +82,35 @@ def fdef (extern : Bool) (ctx : GlobalCtx) (f : Ast.FDef)
     s!"Function definitions cannot be in headers"
   else
     let (ctx', fctx, ret) ← func ctx extern true f.name f.type f.params
-    let params : List (Typ.Typed Symbol) ← f.params.foldrM (fun p acc =>
+    let params : List (Typed Symbol) ← f.params.foldrM (fun p acc =>
         match Trans.type fctx p.type with
         | some ty => pure (⟨ty, p.name⟩ :: acc)
         | none => throw <| Error.func f.name <|
           s!"Function input must have non-void, declared type"
       ) []
     let retTy := Typ.flattenOpt ret
-    let init_Γ := Tst.FCtx.init Δ ret params
-    let init_set := Tst.Initialised.Acc.ofList (params.map (·.data))
-    let resa ← Synth.Anno.func (Γ := init_Γ) (init_set := init_set) fctx f.annos
+    let startingFCtx := Tst.FCtx.init Δ ret params
+    let initialisedSet := Tst.Initialised.Acc.ofList (params.map (·.data))
+    let resa ←
+      Synth.Anno.func
+        (Γ := startingFCtx)
+        (initialisedSet := initialisedSet)
+        fctx
+        f.annos
     let fdecl : Tst.FDecl Δ := {
         ret
         name := f.name
         params
-        init_Γ
+        startingFCtx
         annos := resa.annos
-        initial_init := init_set
-        annos_init   := resa.init
+        startingInitialiser := initialisedSet
+        annos_initialised   := resa.init
       }
 
-    let Γ := init_Γ.addFunc f.name retTy params
+    let Γ := startingFCtx.addFunc f.name retTy params
     let res : Stmt.Result.List Δ _ ret _ _ ←
       Stmt.stmts (Δ := Δ) (Γ := Γ) (ρ := ret)
-        (init_set := init_set) resa.ctx false f.body
+        (initialisedSet := initialisedSet) resa.ctx false f.body
         |>.tryCatch (fun err => throw {err with function := some f.name})
 
     if rets_valid : ¬(ret.isNone || res.rets') then
@@ -111,28 +123,28 @@ def fdef (extern : Bool) (ctx : GlobalCtx) (f : Ast.FDef)
 
     let body'' :=
       if ret_none : ret.isNone then
-        res.stmts.consEnd (Tst.Stmt.return_void ret_none)
+        res.stmts.consEnd (Tst.Stmt.returnVoid ret_none)
       else res.stmts
 
     let fdef := Tst.GDecl.fdef
       { toFDecl := fdecl
       , body := body''
-      , post_init :=
+      , endingInitialiser :=
           if ret_none : ret.isNone then
-            Tst.Initialised.stmt res.init_set'
-              (Tst.Stmt.return_void (Δ := Δ) (Γ := Γ) ret_none)
-          else res.init_set'
-      , body_init := by
+            Tst.Initialised.stmt res.initialisedSet'
+              (Tst.Stmt.returnVoid (Δ := Δ) (Γ := Γ) ret_none)
+          else res.initialisedSet'
+      , body_initialised := by
           if ret_none : ret.isNone then
             simp only [ body''
                       , Tst.Initialised.Stmt.List
                       , Tst.Initialised.Predicate
                       , ret_none
                       ]
-            exact Tst.Stmt.List.Fold.consEnd (a₂ := res.init_set')
+            exact Tst.Stmt.List.Fold.consEnd (a₂ := res.initialisedSet')
                     res.stmts
                     res.init
-                    (.return_void (by rfl))
+                    (.returnVoid (by rfl))
           else
             simp only [ body''
                       , Tst.Initialised.Stmt.List
@@ -140,7 +152,7 @@ def fdef (extern : Bool) (ctx : GlobalCtx) (f : Ast.FDef)
                       , ret_none
                       ]
             exact res.init
-      , body_rets := by
+      , body_returns := by
           if ret_none : ret.isNone then
             simp only [ body''
                       , Tst.Returns.Stmt.List
@@ -148,7 +160,7 @@ def fdef (extern : Bool) (ctx : GlobalCtx) (f : Ast.FDef)
                       , ret_none
                       ]
             exact Tst.Stmt.List.Fold.consEnd (a₂ := res.rets') (a₃ := true)
-                    res.stmts res.returns (.return_void (by rfl))
+                    res.stmts res.returns (.returnVoid (by rfl))
           else
             have := res.returns
             simp only [ ret_none
@@ -174,7 +186,7 @@ def tydef (ctx : GlobalCtx) (t : Ast.TyDef) : Except Error (Result Δ) := do
   let ctx' ← Validate.typedef ctx t.name tau'
   return ⟨ctx', Δ, none⟩
 
-def sdecl (ctx : GlobalCtx) (s : Ast.SDecl) : Except Error (Result Δ) := do
+public def sdecl (ctx : GlobalCtx) (s : Ast.SDecl) : Except Error (Result Δ) := do
   let structs' :=
     match ctx.structs.get? s.name with
     | none =>
@@ -182,7 +194,7 @@ def sdecl (ctx : GlobalCtx) (s : Ast.SDecl) : Except Error (Result Δ) := do
     | some _ => ctx.structs
   return ⟨{ctx with structs := structs'}, Δ, none⟩
 
-def sdef (ctx : GlobalCtx) (s : Ast.SDef) : Except Error (Result Δ) := do
+public def sdef (ctx : GlobalCtx) (s : Ast.SDef) : Except Error (Result Δ) := do
   let () ←
     match ctx.structs.get? s.name with
     | some status =>
@@ -196,7 +208,7 @@ def sdef (ctx : GlobalCtx) (s : Ast.SDef) : Except Error (Result Δ) := do
   let fields' := fieldsMap.map (fun (field, tau) => ⟨tau, field⟩)
   return ⟨{ctx with structs := structs'}, _, some (.sdef ⟨s.name, fields'⟩)⟩
 
-def gdec (extern : Bool) (ctx : GlobalCtx) (g : Ast.GDecl)
+public def gdec (extern : Bool) (ctx : GlobalCtx) (g : Ast.GDecl)
     : Except Error (Result Δ) := do
   match g with
   | .fdecl f => fdecl extern ctx f
@@ -205,7 +217,7 @@ def gdec (extern : Bool) (ctx : GlobalCtx) (g : Ast.GDecl)
   | .sdecl s => sdecl ctx s
   | .sdef  s => sdef ctx s
 
-def gdecs (extern : Bool) (acc : Result.List Δ) (g : Ast.GDecl)
+public def gdecs (extern : Bool) (acc : Result.List Δ) (g : Ast.GDecl)
     : Except Error (Result.List Δ) := do
   let res ← Global.gdec (Δ := acc.Δ') extern acc.ctx g
   match res.gdecl? with

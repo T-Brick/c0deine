@@ -6,32 +6,32 @@ namespace C0deine.IrTree
 open Typ
 
 class ExprRewriter (α : Type) where
-  rewrite_expr : (Expr → Expr) → α → α
-  rewriteM_expr : [Monad m] → (Expr → m Expr) → α → m α
-  rewrite_expr? : (Expr → Option Expr) → α → α :=
-    fun f => rewrite_expr (fun e => (f e).getD e)
-  rewriteM_expr? : [Monad m] → (Expr → m (Option Expr)) → α → m α :=
-    fun f => rewriteM_expr (fun e => do return (← f e).getD e)
+  rewriteExpr : (Expr → Expr) → α → α
+  rewriteExprM : [Monad m] → (Expr → m Expr) → α → m α
+  rewriteExpr? : (Expr → Option Expr) → α → α :=
+    fun f => rewriteExpr (fun e => (f e).getD e)
+  rewriteExprM? : [Monad m] → (Expr → m (Option Expr)) → α → m α :=
+    fun f => rewriteExprM (fun e => do return (← f e).getD e)
 
 instance {α : Type} [ExprRewriter α] : ExprRewriter (Option α) where
-  rewrite_expr := fun f => Option.map (ExprRewriter.rewrite_expr f)
-  rewriteM_expr := fun f => Option.mapM (ExprRewriter.rewriteM_expr f)
+  rewriteExpr := fun f => Option.map (ExprRewriter.rewriteExpr f)
+  rewriteExprM := fun f => Option.mapM (ExprRewriter.rewriteExprM f)
 
 instance {α : Type} [ExprRewriter α] : ExprRewriter (List α) where
-  rewrite_expr := fun f => List.map (ExprRewriter.rewrite_expr f)
-  rewriteM_expr := fun f => List.mapM (ExprRewriter.rewriteM_expr f)
+  rewriteExpr := fun f => List.map (ExprRewriter.rewriteExpr f)
+  rewriteExprM := fun f => List.mapM (ExprRewriter.rewriteExprM f)
 
 class StmtRewriter (α : Type) where
-  rewrite_stmt : (Stmt → Option Stmt) → α → α
-  rewriteM_stmt : [Monad m] → (Stmt → m (Option Stmt)) → α → m α
+  rewriteStmt : (Stmt → Option Stmt) → α → α
+  rewriteStmtM : [Monad m] → (Stmt → m (Option Stmt)) → α → m α
 
 instance {α : Type} [StmtRewriter α] : StmtRewriter (Option α) where
-  rewrite_stmt := fun f => Option.map (StmtRewriter.rewrite_stmt f)
-  rewriteM_stmt := fun f => Option.mapM (StmtRewriter.rewriteM_stmt f)
+  rewriteStmt := fun f => Option.map (StmtRewriter.rewriteStmt f)
+  rewriteStmtM := fun f => Option.mapM (StmtRewriter.rewriteStmtM f)
 
 instance {α : Type} [StmtRewriter α] : StmtRewriter (List α) where
-  rewrite_stmt := fun f => List.map (StmtRewriter.rewrite_stmt f)
-  rewriteM_stmt := fun f => List.mapM (StmtRewriter.rewriteM_stmt f)
+  rewriteStmt := fun f => List.map (StmtRewriter.rewriteStmt f)
+  rewriteStmtM := fun f => List.mapM (StmtRewriter.rewriteStmtM f)
 
 def Expr.rewrite (f : Expr → Expr) (e : Expr) : Expr :=
   match e with
@@ -72,197 +72,197 @@ def Expr.rewriteM [Monad m] (f : Expr → m Expr) (e : Expr) : m Expr := do
     f (.or l r)
 
 instance : ExprRewriter Expr where
-  rewrite_expr := Expr.rewrite
-  rewriteM_expr := Expr.rewriteM
+  rewriteExpr := Expr.rewrite
+  rewriteExprM := Expr.rewriteM
 instance : ExprRewriter (Typed Expr) where
-  rewrite_expr := fun f te => ⟨te.type, Expr.rewrite f te.data⟩
-  rewriteM_expr := fun f te => do return ⟨te.type, ← Expr.rewriteM f te.data⟩
+  rewriteExpr := fun f te => ⟨te.type, Expr.rewrite f te.data⟩
+  rewriteExprM := fun f te => do return ⟨te.type, ← Expr.rewriteM f te.data⟩
 
-def Address.rewrite_expr (f : Expr → Expr) (addr : Address) : Address :=
-  { base := ExprRewriter.rewrite_expr f addr.base
+def Address.rewriteExpr (f : Expr → Expr) (addr : Address) : Address :=
+  { base := ExprRewriter.rewriteExpr f addr.base
   , offset := addr.offset
-  , index := ExprRewriter.rewrite_expr f addr.index
+  , index := ExprRewriter.rewriteExpr f addr.index
   , scale := addr.scale
   }
 
-def Address.rewriteM_expr [Monad m]
+def Address.rewriteExprM [Monad m]
     (f : Expr → m Expr) (addr : Address) : m Address := do
   return {
-    base := ← ExprRewriter.rewriteM_expr f addr.base,
+    base := ← ExprRewriter.rewriteExprM f addr.base,
     offset := addr.offset,
-    index := ← ExprRewriter.rewriteM_expr f addr.index,
+    index := ← ExprRewriter.rewriteExprM f addr.index,
     scale := addr.scale
   }
 instance : ExprRewriter Address where
-  rewrite_expr := Address.rewrite_expr
-  rewriteM_expr := Address.rewriteM_expr
+  rewriteExpr := Address.rewriteExpr
+  rewriteExprM := Address.rewriteExprM
 
-def Check.rewrite_expr (f : Expr → Expr) (c : Check) : Check :=
+def Check.rewriteExpr (f : Expr → Expr) (c : Check) : Check :=
   match c with
-  | .null e => .null (ExprRewriter.rewrite_expr f e)
-  | .shift e => .shift (ExprRewriter.rewrite_expr f e)
+  | .null e => .null (ExprRewriter.rewriteExpr f e)
+  | .shift e => .shift (ExprRewriter.rewriteExpr f e)
   | .bounds src index =>
-      .bounds (ExprRewriter.rewrite_expr f src) (ExprRewriter.rewrite_expr f index)
-  | .mod l r => .mod (ExprRewriter.rewrite_expr f l) (ExprRewriter.rewrite_expr f r)
+      .bounds (ExprRewriter.rewriteExpr f src) (ExprRewriter.rewriteExpr f index)
+  | .mod l r => .mod (ExprRewriter.rewriteExpr f l) (ExprRewriter.rewriteExpr f r)
 
-def Check.rewriteM_expr [Monad m]
+def Check.rewriteExprM [Monad m]
     (f : Expr → m Expr) (c : Check) : m Check := do
   match c with
-  | .null e => return .null (← ExprRewriter.rewriteM_expr f e)
-  | .shift e => return .shift (← ExprRewriter.rewriteM_expr f e)
+  | .null e => return .null (← ExprRewriter.rewriteExprM f e)
+  | .shift e => return .shift (← ExprRewriter.rewriteExprM f e)
   | .bounds s i =>
-    return .bounds (← ExprRewriter.rewriteM_expr f s) (← ExprRewriter.rewriteM_expr f i)
+    return .bounds (← ExprRewriter.rewriteExprM f s) (← ExprRewriter.rewriteExprM f i)
   | .mod l r =>
-    return .mod (← ExprRewriter.rewriteM_expr f l) (← ExprRewriter.rewriteM_expr f r)
+    return .mod (← ExprRewriter.rewriteExprM f l) (← ExprRewriter.rewriteExprM f r)
 instance : ExprRewriter Check where
-  rewrite_expr := Check.rewrite_expr
-  rewriteM_expr := Check.rewriteM_expr
+  rewriteExpr := Check.rewriteExpr
+  rewriteExprM := Check.rewriteExprM
 
-def Stmt.rewrite_expr (f : Expr → Expr) (s : Stmt) : Stmt :=
+def Stmt.rewriteExpr (f : Expr → Expr) (s : Stmt) : Stmt :=
   match s with
-  | .move dest e => .move dest (ExprRewriter.rewrite_expr f e)
+  | .move dest e => .move dest (ExprRewriter.rewriteExpr f e)
   | .effect dest op l r =>
-    .effect dest op (ExprRewriter.rewrite_expr f l) (ExprRewriter.rewrite_expr f r)
+    .effect dest op (ExprRewriter.rewriteExpr f l) (ExprRewriter.rewriteExpr f r)
   | .call dest name args =>
-    .call dest name (ExprRewriter.rewrite_expr f args)
-  | .alloc dest size => .alloc dest (ExprRewriter.rewrite_expr f size)
-  | .load dest addr => .load dest (ExprRewriter.rewrite_expr f addr)
+    .call dest name (ExprRewriter.rewriteExpr f args)
+  | .alloc dest size => .alloc dest (ExprRewriter.rewriteExpr f size)
+  | .load dest addr => .load dest (ExprRewriter.rewriteExpr f addr)
   | .store addr src =>
-    .store (ExprRewriter.rewrite_expr f addr) (ExprRewriter.rewrite_expr f src)
+    .store (ExprRewriter.rewriteExpr f addr) (ExprRewriter.rewriteExpr f src)
   | .copy dest src len =>
-    .copy (ExprRewriter.rewrite_expr f dest) (ExprRewriter.rewrite_expr f src) len
-  | .check c => .check (ExprRewriter.rewrite_expr f c)
+    .copy (ExprRewriter.rewriteExpr f dest) (ExprRewriter.rewriteExpr f src) len
+  | .check c => .check (ExprRewriter.rewriteExpr f c)
   | .phi dest args => .phi dest args
 
-def Stmt.rewriteM_expr [Monad m] (f : Expr → m Expr) (s : Stmt) : m Stmt :=
+def Stmt.rewriteExprM [Monad m] (f : Expr → m Expr) (s : Stmt) : m Stmt :=
   match s with
-  | .move dest e => return .move dest (← ExprRewriter.rewriteM_expr f e)
+  | .move dest e => return .move dest (← ExprRewriter.rewriteExprM f e)
   | .effect dest op l r =>
-    return .effect dest op (← ExprRewriter.rewriteM_expr f l) (← ExprRewriter.rewriteM_expr f r)
+    return .effect dest op (← ExprRewriter.rewriteExprM f l) (← ExprRewriter.rewriteExprM f r)
   | .call dest name args =>
-    return .call dest name (← ExprRewriter.rewriteM_expr f args)
-  | .alloc dest size => return .alloc dest (← ExprRewriter.rewriteM_expr f size)
-  | .load dest addr => return .load dest (← ExprRewriter.rewriteM_expr f addr)
+    return .call dest name (← ExprRewriter.rewriteExprM f args)
+  | .alloc dest size => return .alloc dest (← ExprRewriter.rewriteExprM f size)
+  | .load dest addr => return .load dest (← ExprRewriter.rewriteExprM f addr)
   | .store addr src =>
-    return .store (← ExprRewriter.rewriteM_expr f addr) (← ExprRewriter.rewriteM_expr f src)
+    return .store (← ExprRewriter.rewriteExprM f addr) (← ExprRewriter.rewriteExprM f src)
   | .copy dest src len =>
-    return .copy (← ExprRewriter.rewriteM_expr f dest) (← ExprRewriter.rewriteM_expr f src) len
-  | .check c => return .check (← ExprRewriter.rewriteM_expr f c)
+    return .copy (← ExprRewriter.rewriteExprM f dest) (← ExprRewriter.rewriteExprM f src) len
+  | .check c => return .check (← ExprRewriter.rewriteExprM f c)
   | .phi dest args => return .phi dest args
 
 instance : ExprRewriter Stmt where
-  rewrite_expr := Stmt.rewrite_expr
-  rewriteM_expr := Stmt.rewriteM_expr
+  rewriteExpr := Stmt.rewriteExpr
+  rewriteExprM := Stmt.rewriteExprM
 
-def BlockExit.rewrite_expr (f : Expr → Expr) (exit : BlockExit) : BlockExit :=
+def BlockExit.rewriteExpr (f : Expr → Expr) (exit : BlockExit) : BlockExit :=
   match exit with
   | .jump lbl => .jump lbl
   | .cjump t hotpath tt ff => .cjump t hotpath tt ff
-  | .return e? => .return (ExprRewriter.rewrite_expr f e?)
-  | .error e => .error (ExprRewriter.rewrite_expr f e)
+  | .return e? => .return (ExprRewriter.rewriteExpr f e?)
+  | .error e => .error (ExprRewriter.rewriteExpr f e)
 
-def BlockExit.rewriteM_expr [Monad m]
+def BlockExit.rewriteExprM [Monad m]
     (f : Expr → m Expr) (exit : BlockExit) : m BlockExit := do
   match exit with
   | .jump lbl => return .jump lbl
   | .cjump t hotpath tt ff => return .cjump t hotpath tt ff
-  | .return e? => return .return (← ExprRewriter.rewriteM_expr f e?)
-  | .error e => return .error (← ExprRewriter.rewriteM_expr f e)
+  | .return e? => return .return (← ExprRewriter.rewriteExprM f e?)
+  | .error e => return .error (← ExprRewriter.rewriteExprM f e)
 
 instance : ExprRewriter BlockExit where
-  rewrite_expr := BlockExit.rewrite_expr
-  rewriteM_expr := BlockExit.rewriteM_expr
+  rewriteExpr := BlockExit.rewriteExpr
+  rewriteExprM := BlockExit.rewriteExprM
 
 @[instance_reducible]
-def Block.rewrite_expr (f : Expr → Expr) (b : Block) : Block :=
-  { b with body := ExprRewriter.rewrite_expr f b.body,
-           exit := ExprRewriter.rewrite_expr f b.exit }
+def Block.rewriteExpr (f : Expr → Expr) (b : Block) : Block :=
+  { b with body := ExprRewriter.rewriteExpr f b.body,
+           exit := ExprRewriter.rewriteExpr f b.exit }
 
-def Block.rewriteM_expr [Monad m]
+def Block.rewriteExprM [Monad m]
     (f : Expr → m Expr) (b : Block) : m Block := do
   return { b with
-    body := ← ExprRewriter.rewriteM_expr f b.body,
-    exit := ← ExprRewriter.rewriteM_expr f b.exit
+    body := ← ExprRewriter.rewriteExprM f b.body,
+    exit := ← ExprRewriter.rewriteExprM f b.exit
   }
 
 @[instance_reducible]
-def Block.rewrite_stmt (f : Stmt → Option Stmt) (b : Block) : Block :=
+def Block.rewriteStmt (f : Stmt → Option Stmt) (b : Block) : Block :=
   { b with body := b.body.filterMap f }
 
-def Block.rewriteM_stmt [Monad m]
+def Block.rewriteStmtM [Monad m]
     (f : Stmt → m (Option Stmt)) (b : Block) : m Block := do
   return { b with body := ← b.body.filterMapM f }
 
 instance : ExprRewriter Block where
-  rewrite_expr := Block.rewrite_expr
-  rewriteM_expr := Block.rewriteM_expr
+  rewriteExpr := Block.rewriteExpr
+  rewriteExprM := Block.rewriteExprM
 
 instance : StmtRewriter Block where
-  rewrite_stmt := Block.rewrite_stmt
-  rewriteM_stmt := Block.rewriteM_stmt
+  rewriteStmt := Block.rewriteStmt
+  rewriteStmtM := Block.rewriteStmtM
 
-def Func.rewrite_expr (f : Expr → Expr) (func : Func) : Func :=
-  { func with blocks := func.blocks.map (fun _ => ExprRewriter.rewrite_expr f) }
+def Func.rewriteExpr (f : Expr → Expr) (func : Func) : Func :=
+  { func with blocks := func.blocks.map (fun _ => ExprRewriter.rewriteExpr f) }
 
-def Func.rewriteM_expr [Monad m]
+def Func.rewriteExprM [Monad m]
     (f : Expr → m Expr) (func : Func) : m Func := do
   let blocks ← func.blocks.toList.mapM (fun (l, b) => do
-    return (l, ← ExprRewriter.rewriteM_expr f b)
+    return (l, ← ExprRewriter.rewriteExprM f b)
   )
   return { func with blocks := Std.HashMap.ofList blocks }
 
-def Func.rewrite_stmt (f : Stmt → Option Stmt) (func : Func) : Func :=
-  { func with blocks := func.blocks.map (fun _ => StmtRewriter.rewrite_stmt f) }
+def Func.rewriteStmt (f : Stmt → Option Stmt) (func : Func) : Func :=
+  { func with blocks := func.blocks.map (fun _ => StmtRewriter.rewriteStmt f) }
 
-def Func.rewriteM_stmt [Monad m]
+def Func.rewriteStmtM [Monad m]
     (f : Stmt → m (Option Stmt)) (func : Func) : m Func := do
   let blocks ← func.blocks.toList.mapM (fun (l, b) => do
-    return (l, ← StmtRewriter.rewriteM_stmt f b)
+    return (l, ← StmtRewriter.rewriteStmtM f b)
   )
   return { func with blocks := Std.HashMap.ofList blocks }
 
-def Func.rewrite_stmt_at
+def Func.rewriteStmtAt
     (f : Stmt → Option Stmt) (func : Func) (l : Label) : Func :=
   match func.blocks.get? l with
   | .none => func
   | .some b => { func with
-      blocks := func.blocks.insert l (StmtRewriter.rewrite_stmt f b)
+      blocks := func.blocks.insert l (StmtRewriter.rewriteStmt f b)
     }
 
-def Func.rewriteM_stmt_at [Monad m]
+def Func.rewriteStmtAtM [Monad m]
     (f : Stmt → m (Option Stmt)) (func : Func) (l : Label) : m Func := do
   match func.blocks.get? l with
   | .none => return func
   | .some b => return { func with
-      blocks := func.blocks.insert l (← StmtRewriter.rewriteM_stmt f b)
+      blocks := func.blocks.insert l (← StmtRewriter.rewriteStmtM f b)
     }
 
 instance : ExprRewriter Func where
-  rewrite_expr := Func.rewrite_expr
-  rewriteM_expr := Func.rewriteM_expr
+  rewriteExpr := Func.rewriteExpr
+  rewriteExprM := Func.rewriteExprM
 
 instance : StmtRewriter Func where
-  rewrite_stmt := Func.rewrite_stmt
-  rewriteM_stmt := Func.rewriteM_stmt
+  rewriteStmt := Func.rewriteStmt
+  rewriteStmtM := Func.rewriteStmtM
 
-def Prog.rewrite_expr (f : Expr → Expr) (p : Prog) : Prog :=
-  { p with funcs := ExprRewriter.rewrite_expr f p.funcs }
+def Prog.rewriteExpr (f : Expr → Expr) (p : Prog) : Prog :=
+  { p with funcs := ExprRewriter.rewriteExpr f p.funcs }
 
-def Prog.rewriteM_expr [Monad m]
+def Prog.rewriteExprM [Monad m]
     (f : Expr → m Expr) (p : Prog) : m Prog := do
-  return { p with funcs := ← ExprRewriter.rewriteM_expr f p.funcs }
+  return { p with funcs := ← ExprRewriter.rewriteExprM f p.funcs }
 
-def Prog.rewrite_stmt (f : Stmt → Option Stmt) (p : Prog) : Prog :=
-  { p with funcs := StmtRewriter.rewrite_stmt f p.funcs }
+def Prog.rewriteStmt (f : Stmt → Option Stmt) (p : Prog) : Prog :=
+  { p with funcs := StmtRewriter.rewriteStmt f p.funcs }
 
-def Prog.rewriteM_stmt[Monad m]
+def Prog.rewriteStmtM[Monad m]
     (f : Stmt → m (Option Stmt)) (p : Prog) : m Prog := do
-  return { p with funcs := ← StmtRewriter.rewriteM_stmt f p.funcs }
+  return { p with funcs := ← StmtRewriter.rewriteStmtM f p.funcs }
 
 instance : ExprRewriter Prog where
-  rewrite_expr := Prog.rewrite_expr
-  rewriteM_expr := Prog.rewriteM_expr
+  rewriteExpr := Prog.rewriteExpr
+  rewriteExprM := Prog.rewriteExprM
 
 instance : StmtRewriter Prog where
-  rewrite_stmt := Prog.rewrite_stmt
-  rewriteM_stmt := Prog.rewriteM_stmt
+  rewriteStmt := Prog.rewriteStmt
+  rewriteStmtM := Prog.rewriteStmtM

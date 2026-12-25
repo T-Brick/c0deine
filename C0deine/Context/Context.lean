@@ -4,10 +4,11 @@
    - Thea Brick
    - James Gallicchio
  -/
-import Batteries
-import C0deine.Context.Temp
-import C0deine.Context.Label
-import C0deine.Context.Symbol
+module
+public import Batteries
+public import C0deine.Context.Temp
+public import C0deine.Context.Label
+public import C0deine.Context.Symbol
 
 namespace C0deine
 
@@ -15,7 +16,7 @@ namespace C0deine
 instance : Repr (Std.HashMap String Symbol) :=
   ⟨fun m => reprPrec m.toArray⟩
 
-structure Context.State where
+public structure Context.State where
   nextTemp     : Temp
   nextLabel    : Label
   nextSymbolId : UInt64
@@ -23,32 +24,32 @@ structure Context.State where
   symbolCache  : Std.HashMap String Symbol
 deriving Repr, Inhabited
 
-def Context.State.new (annotations : Bool) : Context.State where
+public def Context.State.new (annotations : Bool) : Context.State where
   nextTemp     := { id := Temp.startId, name := none }
   nextLabel    := { id := Label.startId, name := none }
   nextSymbolId := 1
   inLineAnno   := if annotations then .some false else .none
   symbolCache  := Std.HashMap.emptyWithCapacity.insert Symbol.main.name Symbol.main
 
-def Context := StateM Context.State
+@[expose] public def Context := StateM Context.State
 
-instance : Monad Context := show Monad (StateM _) from inferInstance
+public instance : Monad Context := show Monad (StateM _) from inferInstance
 
-def Context.allowAnno : Context Bool :=
+public def Context.allowAnno : Context Bool :=
   fun s => (s.inLineAnno.isSome, s)
-def Context.inLineAnno : Context Bool :=
+public def Context.inLineAnno : Context Bool :=
   fun s => (s.inLineAnno.getD false, s)
-def Context.setInLineAnno (b : Bool) : Context Unit :=
+public def Context.setInLineAnno (b : Bool) : Context Unit :=
   fun s =>
     ((), if s.inLineAnno.isNone then s else { s with inLineAnno := .some b })
 
 namespace Temp
 
-def fresh : Context Temp :=
+public def fresh : Context Temp :=
   fun s =>
     (s.nextTemp, {s with nextTemp := {id := s.nextTemp.id + 1, name := none}})
 
-def namedFresh (name : String): Context Temp :=
+public def namedFresh (name : String): Context Temp :=
   fun s => ( {s.nextTemp with name := some name}
            , {s with nextTemp := { id := s.nextTemp.id + 1, name := none}}
            )
@@ -57,9 +58,9 @@ end Temp
 
 namespace Label
 
-def fresh : Context Label :=
+public def fresh : Context Label :=
   fun s => (s.nextLabel, {s with nextLabel := ⟨s.nextLabel.id + 1, none⟩})
-def namedFresh (name : String) : Context Label :=
+public def namedFresh (name : String) : Context Label :=
   fun s =>
     ( {s.nextLabel with name := some name}
     , {s with nextLabel := ⟨s.nextLabel.id + 1, none⟩}
@@ -69,7 +70,7 @@ end Label
 
 namespace Symbol
 
-def symbol (name : String) : Context Symbol :=
+public def symbol (name : String) : Context Symbol :=
   fun s =>
     match s.symbolCache.get? name with
     | some sym => (sym, s)

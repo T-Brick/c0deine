@@ -3,22 +3,21 @@
    - James Gallicchio
    - Thea Brick
  -/
-import Batteries
-import Numbers
-
-import C0deine.Context.Context
-import C0deine.Parser.Cst
-import C0deine.Parser.ParserT
+module
+-- import Batteries
+public import C0deine.Context.Context
+public import C0deine.Parser.Cst
+public import C0deine.Parser.ParserT
 import C0deine.AuxDefs
 
 namespace C0deine.Parser
 
 
-abbrev C0Parser (s) := ParserT Context s
+public abbrev C0Parser (s) := ParserT Context s
 
 namespace C0Parser
 
-open ParserT Cst Numbers
+open ParserT Cst Operators
 
 instance : Inhabited (C0Parser s α) := ⟨fun _ => pure default⟩
 
@@ -26,14 +25,14 @@ instance : Inhabited (C0Parser s α) := ⟨fun _ => pure default⟩
 @[inline] nonrec def withBacktrackingUntil (p : C0Parser s α) (q : α → C0Parser s β)
   := withBacktrackingUntil p q
 
-def num : C0Parser s Numbers.Int32 :=
+def num : C0Parser s Int32 :=
   first
   [ dec
   , hex
   , (do char '0'; notFollowedBy (do let _ ← charMatching (·.isHexDigit)); return .ofNat 0)
   ]
 where
-  dec : C0Parser s Numbers.Int32 := do
+  dec : C0Parser s Int32 := do
     let digs ←
       foldl
         (do return (← charMatching (fun c => '1' ≤ c && c ≤ '9')).toString)
@@ -42,12 +41,12 @@ where
           return String.push acc c)
     let nat := Nat.ofDigits? 10 digs |>.get!
     if nat = 2^31 then
-      return Signed.MIN_VALUE
+      return Int32.minValue
     else if nat < 2^31 then
       return .ofNat nat
     else
       throwExpected (fun () => [s!"dec literal ≤ {2^31}"])
-  hex : C0Parser s Numbers.Int32 := do
+  hex : C0Parser s Int32 := do
     withBacktracking (do
       char '0'
       (char 'x' <|> char 'X')
@@ -373,7 +372,7 @@ where
           ws; char ','; ws
           let e ← expr
           ws; char ')'
-          return .alloc_array ty e)
+          return .allocArray ty e)
     , (do let name ← ident tydefs
           (do withBacktrackingUntil ws (fun () => char '('); ws
               let args ← sepBy (do ws; char ','; ws) expr
@@ -512,10 +511,10 @@ end
 def spec : C0Parser s Spec :=
   withContext "<spec>" do
   first [
-      (do kw_requires  ; ws; let e ← expr tydefs; ws; char ';'; return .requires e  )
-    , (do kw_ensures   ; ws; let e ← expr tydefs; ws; char ';'; return .ensures e   )
-    , (do kw_loop_invar; ws; let e ← expr tydefs; ws; char ';'; return .loop_invar e)
-    , (do kw_assert    ; ws; let e ← expr tydefs; ws; char ';'; return .assert e    )
+      (do kw_requires  ; ws; let e ← expr tydefs; ws; char ';'; return .requires e )
+    , (do kw_ensures   ; ws; let e ← expr tydefs; ws; char ';'; return .ensures e  )
+    , (do kw_loop_invar; ws; let e ← expr tydefs; ws; char ';'; return .loopInvar e)
+    , (do kw_assert    ; ws; let e ← expr tydefs; ws; char ';'; return .assert e   )
     ]
 
 def anno : C0Parser s Anno :=
@@ -658,8 +657,8 @@ def cdir : C0Parser s Directive :=
   withContext "<directive>" do
   char '#'
   (do kw_use; ws_no_newline
-      (do let l ← liblit; ws_no_newline; char '\n'; return .use_lib l)
-      <|> (do let l ← strlit; ws_no_newline; char '\n'; return .use_str l) )
+      (do let l ← liblit; ws_no_newline; char '\n'; return .useLib l)
+      <|> (do let l ← strlit; ws_no_newline; char '\n'; return .useStr l) )
   <|> (do dropMany (do let _ ← charMatching (· ≠ '\n'))
           return .unknown )
 
@@ -675,7 +674,7 @@ def gdecl : C0Parser s GDecl :=
   , do return .cdir (← cdir)
   ]
 
-partial def prog
+public partial def prog
     (tydefs : Std.TreeSet Symbol compare := .empty)
     : C0Parser s (Prog × Std.TreeSet Symbol compare) := do
   ws
@@ -689,7 +688,7 @@ where aux tydefs acc :=
     let tydefs := match g with | .tydef ⟨_, i⟩ => tydefs.insert i | _ => tydefs
     aux tydefs (acc.push g))
 
-partial def directives : C0Parser s (List Directive) := do
+public partial def directives : C0Parser s (List Directive) := do
   ws
   let cds ← aux #[]
   return cds.toList

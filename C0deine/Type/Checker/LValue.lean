@@ -2,25 +2,28 @@
    Typechecking lvalues
    - Thea Brick
  -/
-import C0deine.Type.Checker.Expr
+module
+public import C0deine.Type.Checker.Expr
 
 namespace C0deine.Typechecker.Synth.LValue
 
-structure Result
-    (Δ : Tst.GCtx) (Γ : Tst.FCtx) (init_set : Tst.Initialised.Acc)
+public structure Result
+    (Δ : Tst.GCtx)
+    (Γ : Tst.FCtx)
+    (initialisedSet : Tst.Initialised.Acc)
 where
   calls : Tst.Calls
   type : Typ
   lval : Tst.LValue Δ Γ type
-  init : Tst.Initialised.LValue lval init_set
+  init : Tst.Initialised.LValue lval initialisedSet
 
-def small (res : Except Error (Result Δ Γ init_set))
+public def small (res : Except Error (Result Δ Γ init_set))
     : Except Error (Result Δ Γ init_set) := do
   if (← res).type.isSmall
   then return (← res)
   else throw <| Error.msg s!"LValue has large type"
 
-def lvalue (ctx : FuncCtx) (lval : Ast.LValue)
+public def lvalue (ctx : FuncCtx) (lval : Ast.LValue)
     : Except Error (Result Δ Γ init_set) := do
   match lval with
   | .var var =>
@@ -112,8 +115,8 @@ def lvalue (ctx : FuncCtx) (lval : Ast.LValue)
 
   | .index arr indx =>
     let resa ← lvalue ctx arr
-    let resi ← Synth.Expr.small_nonvoid <|
-      Synth.Expr.expr ctx Tst.Expr.no_contract Error.no_contract indx
+    let resi ← Synth.Expr.smallNonvoid <|
+      Synth.Expr.expr ctx Tst.Expr.noContract Error.noContract indx
     let calls := resa.calls.merge resi.calls
     match tya_eq : resa.type, tyi_eq : resi.type with
     | .mem (.array tau), .prim .int =>
@@ -131,7 +134,7 @@ def lvalue (ctx : FuncCtx) (lval : Ast.LValue)
                         ])
       return ⟨calls, tau, lv', lv'_init⟩
     | .mem (.array _tau), _ => throw <| Error.lval lval <|
-      s!"Array indices must be type '{Typ.prim .int}' not type '{resi.type}'"
+      s!"Array indices must be type '{Typ.int}' not type '{resi.type}'"
     | _, _ => throw <| Error.lval lval <|
       s!"Array indexing must be on array types not type '{resa.type}'"
 

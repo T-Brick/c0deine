@@ -8,7 +8,7 @@ import C0deine.Ast.Ast
 
 namespace C0deine.Ast.Statics
 
-open Ast Numbers
+open Ast Operators
 
 def _root_.C0deine.Ast.Typ.isResolved : Typ → Bool
 | .int      => true
@@ -116,7 +116,7 @@ inductive FullExprTc (Δ : GCtx) (Γ : Ident → Option Typ)
 | alloc_array
   : TypResolves Δ ty τ
   → FullExprTc Δ Γ exprLang e .int
-  → FullExprTc Δ Γ exprLang (.alloc_array ty e) (.arr τ)
+  → FullExprTc Δ Γ exprLang (.allocArray ty e) (.arr τ)
 | var
   : Γ name = some ty
   → FullExprTc Δ Γ exprLang (.var name) ty
@@ -168,7 +168,7 @@ inductive AnnoTc.Loop (Δ : GCtx) (Γ : Ident → Option Typ) : List Anno → Pr
 | nil  : AnnoTc.Loop Δ Γ []
 | cons : FullExprTc Δ Γ .other_anno e .bool
        → AnnoTc.Loop Δ Γ as
-       → AnnoTc.Loop Δ Γ (.loop_invar e :: as)
+       → AnnoTc.Loop Δ Γ (.loopInvar e :: as)
 
 inductive AnnoTc.Func (Δ : GCtx) (Γ : Ident → Option Typ) (ret : Option Typ) : List Anno → Prop
 | nil : AnnoTc.Func Δ Γ ret []

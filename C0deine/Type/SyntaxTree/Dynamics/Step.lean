@@ -13,7 +13,7 @@ import C0deine.Type.Tst
 
 namespace C0deine.Tst.Dynamics
 
-open Numbers Tst
+open Tst Operators
 
 /- TODO: should be abstracted for the various dynamics -/
 inductive Exception
@@ -32,11 +32,11 @@ def Address.toNat : Address → Nat
   | .ref n => n
   | .null  => 0
 
-def Address.toInt32 : Address → Numbers.Int32 := Signed.ofNat ∘ Address.toNat
+def Address.toInt32 : Address → Int32 := Int32.ofNat ∘ Address.toNat
 
 -- should this take in a type/be enforced?
 inductive Value
-| num  : Numbers.Int32 → Value
+| num  : Int32 → Value
 | char : Char → Value
 | str  : String → Value
 | «true» | «false»
@@ -52,7 +52,7 @@ def Value.ofBool : Bool → Value
 
 inductive BinOp
 | int (op : BinOp.Int)
-| cmp (op : Comparator)
+| cmp (op : BinOp.Cmp)
 
 open Typ.Notation in
 inductive TypeValue : Value → Typ → Type
@@ -95,21 +95,21 @@ inductive Cont : Cont.Res → Type
   : τ = (int)
   → BinOp.Int → Expr Δ Γ τ → Cont .val → Cont .val
 | binop_eq₁
-  : Comparator → Expr Δ Γ τ → Cont .val → Cont .val
+  : BinOp.Cmp → Expr Δ Γ τ → Cont .val → Cont .val
 | binop_rel_int₁
   : τ = (int)
-  → Comparator → Expr Δ Γ τ → Cont .val → Cont .val
+  → BinOp.Cmp → Expr Δ Γ τ → Cont .val → Cont .val
 | binop_rel_char₁
   : τ = (char)
-  → Comparator → Expr Δ Γ τ → Cont .val → Cont .val
+  → BinOp.Cmp → Expr Δ Γ τ → Cont .val → Cont .val
 | binop_int₂                                               -- c ⊕ _
   : Value → BinOp.Int → Cont .val → Cont .val
 | binop_eq₂
-  : Value → Comparator → Cont .val → Cont .val
+  : Value → BinOp.Cmp → Cont .val → Cont .val
 | binop_rel_int₂
-  : Value → Comparator → Cont .val → Cont .val
+  : Value → BinOp.Cmp → Cont .val → Cont .val
 | binop_rel_char₂
-  : Value → Comparator → Cont .val → Cont .val
+  : Value → BinOp.Cmp → Cont .val → Cont .val
 | and                                                      -- _ && e
   : τ = (bool) → Expr Δ Γ τ → Cont .val → Cont .val
 | or                                                       -- _ || e
@@ -159,7 +159,7 @@ inductive DynResult : Type
 | exec_seq : List (Stmt Δ Γ ρ) → Cont Δ Γ r → DynResult
 | exn      : Exception → DynResult
 | nop      : Cont Δ Γ r → DynResult       -- maybe move into AST
-| res      : Numbers.Int32 → DynResult
+| res      : Int32 → DynResult
 deriving Inhabited
 
 
@@ -179,7 +179,7 @@ def find! (η : Environment) (x : Symbol) : Value :=
   | .none   => panic! s!"var not found"
   | .some v => v
 
-def ofLists (params : List (Typ.Typed Symbol))
+def ofLists (params : List (Typed Symbol))
             (vargs : List Value)
             : Environment :=
   List.zip params vargs
@@ -237,14 +237,14 @@ end Heap
 
 inductive Step.UnOp : UnOp → Value → Value → Prop
 | int_neg : UnOp (.int .neg)  (.num c) (.num (-c))
-| int_not : UnOp (.int .not)  (.num c) (.num c.not)
-| neg_t   : UnOp (.bool .neg) (.true)  (.false)
-| neg_f   : UnOp (.bool .neg) (.false) (.true)
+| int_not : UnOp (.int .not)  (.num c) (.num (~~~c))
+| neg_t   : UnOp (.bool .not) (.true)  (.false)
+| neg_f   : UnOp (.bool .not) (.false) (.true)
 
 
-def Step.ofNum : Numbers.Int32 → Value ⊕ Exception := .inl ∘ .num
+def Step.ofNum : Int32 → Value ⊕ Exception := .inl ∘ .num
 
-def Step.ofNum_exn : Option Numbers.Int32 → Value ⊕ Exception
+def Step.ofNum_exn : Option Int32 → Value ⊕ Exception
   | .none => .inr .arithmetic
   | .some i => .inl (.num i)
 
@@ -269,13 +269,13 @@ def Step.ofBool : Bool → Value
   | true  => .true
   | false => .false
 
-inductive Step.BinOp.Cmp : Value → Comparator → Value → Value → Prop
-| lt  : BinOp.Cmp (.num c₁) (.less         ) (.num c₂) (ofBool (c₁ < c₂))
-| gt  : BinOp.Cmp (.num c₁) (.greater      ) (.num c₂) (ofBool (c₁ > c₂))
-| eq  : BinOp.Cmp (.num c₁) (.equal        ) (.num c₂) (ofBool (c₁ = c₂))
-| ne  : BinOp.Cmp (.num c₁) (.not_equal    ) (.num c₂) (ofBool (c₁ ≠ c₂))
-| le  : BinOp.Cmp (.num c₁) (.less_equal   ) (.num c₂) (ofBool (c₁ ≤ c₂))
-| ge  : BinOp.Cmp (.num c₁) (.greater_equal) (.num c₂) (ofBool (c₁ ≥ c₂))
+inductive Step.BinOp.Cmp : Value → BinOp.Cmp → Value → Value → Prop
+| lt  : BinOp.Cmp (.num c₁) (.lt) (.num c₂) (ofBool (c₁ < c₂))
+| gt  : BinOp.Cmp (.num c₁) (.gt) (.num c₂) (ofBool (c₁ > c₂))
+| eq  : BinOp.Cmp (.num c₁) (.eq) (.num c₂) (ofBool (c₁ = c₂))
+| ne  : BinOp.Cmp (.num c₁) (.ne) (.num c₂) (ofBool (c₁ ≠ c₂))
+| le  : BinOp.Cmp (.num c₁) (.le) (.num c₂) (ofBool (c₁ ≤ c₂))
+| ge  : BinOp.Cmp (.num c₁) (.eq) (.num c₂) (ofBool (c₁ ≥ c₂))
 
 
 structure State (p : Prog) where
@@ -380,10 +380,10 @@ inductive Step.Expr {p : Prog} : State p → State p → Prop
   : Expr (H; S; η |= .eval (.null _)     K)
          (H; S; η |= .val  (.addr .null) K)
 | unop_int
-  : Expr (H; S; η |= .eval (.unop_int hτ₁ hτ₂ op e) K)
+  : Expr (H; S; η |= .eval (.unopInt hτ₁ hτ₂ op e) K)
          (H; S; η |= .eval e (.unop_int op K))
 | unop_bool
-  : Expr (H; S; η |= .eval (.unop_bool hτ₁ hτ₂ op e) K)
+  : Expr (H; S; η |= .eval (.unopBool hτ₁ hτ₂ op e) K)
          (H; S; η |= .eval e (.unop_bool op K))
 | unop_int_res
   : Step.UnOp (.int op) c v
@@ -394,7 +394,7 @@ inductive Step.Expr {p : Prog} : State p → State p → Prop
   → Expr (H; S; η |= .val c (.unop_bool op K))
          (H; S; η |= .val v K)
 | binop_int₁
-  : Expr (H; S; η |= .eval (.binop_int hτ₁ hτ₂ hτ op e₁ e₂) K)
+  : Expr (H; S; η |= .eval (.binopInt hτ₁ hτ₂ hτ op e₁ e₂) K)
           (H; S; η |= .eval e₁ (.binop_int₁ hτ₂ op e₂ K))
 | binop_int₂
   : Expr (H; S; η |= .val c₁ (.binop_int₁ hτ op e₂ K))
@@ -408,7 +408,7 @@ inductive Step.Expr {p : Prog} : State p → State p → Prop
   → Expr (H; S; η |= .val c₂ (.binop_int₂ c₁ op K))
           (H; S; η |= .exn exn)
 | binop_eq₁
-  : Expr (H; S; η |= .eval (.binop_eq hτ op h₁ e₁ e₂ h₂ h₃) K)
+  : Expr (H; S; η |= .eval (.binopEq hτ op h₁ e₁ e₂ h₂ h₃) K)
           (H; S; η |= .eval e₁ (.binop_eq₁ op e₂ K))
 | binop_eq₂
   : Expr (H; S; η |= .val c₁ (.binop_eq₁ op e₂ K))
@@ -418,7 +418,7 @@ inductive Step.Expr {p : Prog} : State p → State p → Prop
   → Expr (H; S; η |= .val c₂ (.binop_eq₂ c₁ op K))
           (H; S; η |= .val v K)
 | binop_rel_int₁
-  : Expr (H; S; η |= .eval (.binop_rel_int hτ₁ hτ₂ hτ op h e₁ e₂) K)
+  : Expr (H; S; η |= .eval (.binopCmpInt hτ₁ hτ₂ hτ op h e₁ e₂) K)
           (H; S; η |= .eval e₁ (.binop_rel_int₁ hτ₂ op e₂ K))
 | binop_rel_int₂
   : Expr (H; S; η |= .val c₁ (.binop_rel_int₁ hτ op e₂ K))
@@ -428,7 +428,7 @@ inductive Step.Expr {p : Prog} : State p → State p → Prop
   → Expr (H; S; η |= .val c₂ (.binop_rel_int₂ c₁ op K))
           (H; S; η |= .val v K)
 | binop_rel_char₁
-  : Expr (H; S; η |= .eval (.binop_rel_char hτ₁ hτ₂ hτ op h e₁ e₂) K)
+  : Expr (H; S; η |= .eval (.binopCmpChar hτ₁ hτ₂ hτ op h e₁ e₂) K)
           (H; S; η |= .eval e₁ (.binop_rel_char₁ hτ₂ op e₂ K))
 | binop_rel_char₂
   : Expr (H; S; η |= .val c₁ (.binop_rel_char₁ hτ op e₂ K))
@@ -438,7 +438,7 @@ inductive Step.Expr {p : Prog} : State p → State p → Prop
   → Expr (H; S; η |= .val c₂ (.binop_rel_char₂ c₁ op K))
           (H; S; η |= .val v K)
 | and₁
-  : Expr (H; S; η |= .eval (.binop_bool hτ₁ hτ₂ hτ .and e₁ e₂) K)
+  : Expr (H; S; η |= .eval (.binopBool hτ₁ hτ₂ hτ .and e₁ e₂) K)
           (H; S; η |= .eval e₁ (.and hτ₂ e₂ K))
 | and₂
   : Expr (H; S; η |= .val .true (.and hτ e₂ K))
@@ -447,7 +447,7 @@ inductive Step.Expr {p : Prog} : State p → State p → Prop
   : Expr (H; S; η |= .val .false (.and hτ e₂ K))
           (H; S; η |= .val .false K)
 | or₁
-  : Expr (H; S; η |= .eval (.binop_bool hτ₁ hτ₂ hτ .or e₁ e₂) K)
+  : Expr (H; S; η |= .eval (.binopBool hτ₁ hτ₂ hτ .or e₁ e₂) K)
           (H; S; η |= .eval e₁ (.or hτ₂ e₂ K))
 | or₂
   : Expr (H; S; η |= .val .false (.or hτ e₂ K))
@@ -471,7 +471,7 @@ inductive Step.Expr {p : Prog} : State p → State p → Prop
   → Expr (H ; S; η |= .eval (.alloc τ) K)
          (H'; S; η |= .val (.addr a) K)
 | alloc_array
-  : Expr (H; S; η |= .eval (.alloc_array hτ₁ τ e) K)
+  : Expr (H; S; η |= .eval (.allocArray hτ₁ τ e) K)
          (H; S; η |= .eval e (.alloc_arr τ K))
 | alloc_array_lt_zero
   : n < 0

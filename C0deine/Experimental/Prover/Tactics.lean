@@ -31,7 +31,7 @@ macro "c0_step_one_setup" : tactic =>
     )
   )
 
-theorem reduce_typed_expr_data (τ : Typ) (e : Pst.Expr) : (Typ.Typed.mk τ e).data = e := by
+theorem reduce_typed_expr_data (τ : Typ) (e : Pst.Expr) : (Typed.mk τ e).data = e := by
   constructor
 
 open Pst Dynamics in
@@ -121,9 +121,9 @@ def get_constructor (e : Expr) : TacticM Name := do
   return name.componentsRev[0]!
 
 
-def texpr_to_expr (texpr :  Q(Typ.Typed Pst.Expr)) : TacticM Q(Pst.Expr) :=
+def texpr_to_expr (texpr :  Q(Typed Pst.Expr)) : TacticM Q(Pst.Expr) :=
   match texpr with
-  | ~q(Typ.Typed.mk _ $e) => return e
+  | ~q(Typed.mk _ $e) => return e
 
 def assignment_cleanup (x : Q(Symbol)) : TacticM Unit := do
   let stx : Term ← PrettyPrinter.delab x

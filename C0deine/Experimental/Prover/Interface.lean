@@ -62,7 +62,7 @@ elab "c0_init_proof" f:term : tactic => do
     setGoals prunedGoals
 
 def mkEnvironment
-    (params : Array (Typ.Typed Symbol × Expr))
+    (params : Array (Typed Symbol × Expr))
     : MetaM Q(Pst.Dynamics.Environment) := do
   params.foldlM (fun η (⟨τ, x⟩, e) => do
     let x : Q(Symbol) := toExpr x

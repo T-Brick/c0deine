@@ -3,26 +3,25 @@
    programs that use features not in the source language are rejected here.
    - Thea Brick
  -/
-import Batteries
-import C0deine.Parser.Cst
-import C0deine.Ast.Ast
-import C0deine.Type.Typ
-import C0deine.Context.Context
-import C0deine.Context.Symbol
-import C0deine.Config.Language
-import C0deine.Utils.Comparison
+module
+public import C0deine.Parser.Cst
+public import C0deine.Ast.Ast
+public import C0deine.Config.Language
 
 /- Converts the concrete syntax tree to an abstract syntax tree
     as well as enforces a specific language level
  -/
 namespace C0deine.Abstractor
 
+open Operators
+
 def unsupported (lang : Language) (op : String) : Except String α :=
   throw s!"{lang} does not support {op}"
 
-def Trans.type (lang : Language)
-               (typ : Cst.Typ)
-               : Except String (Option Ast.Typ) := do
+def Trans.type
+    (lang : Language)
+    (typ : Cst.Typ)
+    : Except String (Option Ast.Typ) := do
   match typ with
   | .int => return some .int
   | .bool =>
@@ -70,25 +69,30 @@ def Trans.type (lang : Language)
     else
       return some (.struct name)
 
-def Trans.type_nonvoid (lang : Language)
-                       (typ : Cst.Typ)
-                       : Except String Ast.Typ := do
+def Trans.nonVoidType
+    (lang : Language)
+    (typ : Cst.Typ)
+    : Except String Ast.Typ := do
   match ← Trans.type lang typ with
   | some typ' => return typ'
   | none => throw s!"void appeared where a type was expected"
 
-def Trans.unop (lang : Language) (op : Cst.UnOp) : Except String Ast.UnOp := do
+def Trans.unop
+    (lang : Language)
+    (op : UnOp)
+    : Except String UnOp := do
   match op with
   | .int .neg  => return .int .neg
   | .int .not  => return .int .not
   | .bool .not =>
     if lang.under .l2
     then unsupported lang "{op}"
-    else return .bool .neg
+    else return .bool .not
 
-def Trans.binop_int (lang : Language)
-                    (op : Cst.BinOp.Int)
-                    : Except String Ast.BinOp.Int := do
+def Trans.binopInt
+    (lang : Language)
+    (op : BinOp.Int)
+    : Except String BinOp.Int := do
   let ret := fun res =>
     if lang.under .l2 then unsupported lang s!"{op}" else return res
   match op with
@@ -103,22 +107,16 @@ def Trans.binop_int (lang : Language)
   | .lsh   => ret .lsh
   | .rsh   => ret .rsh
 
-def Trans.binop (lang : Language)
-                (op : Cst.BinOp)
-                : Except String Ast.BinOp := do
+def Trans.binop
+    (lang : Language)
+    (op : BinOp)
+    : Except String BinOp := do
   match op with
-  | .int i => Trans.binop_int lang i |>.map .int
+  | .int i => Trans.binopInt lang i |>.map .int
   | .cmp c =>
     if lang.under .l2
     then unsupported lang s!"{c}"
-    else
-      match c with
-      | .lt => return .cmp .less
-      | .le => return .cmp .less_equal
-      | .gt => return .cmp .greater
-      | .ge => return .cmp .greater_equal
-      | .eq => return .cmp .equal
-      | .ne => return .cmp .not_equal
+    else return .cmp c
   | .bool b =>
     if lang.under .l2
     then unsupported lang s!"{b}"
@@ -127,12 +125,13 @@ def Trans.binop (lang : Language)
       | .and => return .bool .and
       | .or  => return .bool .or
 
-def Trans.asnop (lang : Language)
-                (op : Cst.AsnOp)
-                : Except String Ast.AsnOp := do
+def Trans.asnop
+    (lang : Language)
+    (op : Cst.AsnOp)
+    : Except String Ast.AsnOp := do
   match op with
   | .eq => return .eq
-  | .aseq bop => Trans.binop_int lang bop |>.map .aseq
+  | .aseq bop => Trans.binopInt lang bop |>.map .aseq
 
 mutual
 def Trans.expr (lang : Language) (e : Cst.Expr) : Except String Ast.Expr := do
@@ -172,15 +171,15 @@ def Trans.expr (lang : Language) (e : Cst.Expr) : Except String Ast.Expr := do
     if lang.under .l4
     then unsupported lang "memory allocation"
     else
-      let ty' ← Trans.type_nonvoid lang ty
+      let ty' ← Trans.nonVoidType lang ty
       return .alloc ty'
-  | .alloc_array ty e =>
+  | .allocArray ty e =>
     if lang.under .l4
     then unsupported lang "array allocation"
     else
-      let ty' ← Trans.type_nonvoid lang ty
+      let ty' ← Trans.nonVoidType lang ty
       let e' ← Trans.expr lang e
-      return .alloc_array ty' e'
+      return .allocArray ty' e'
   | .var name => return .var name
   | .dot e field =>
     if lang.under .l4
@@ -217,7 +216,6 @@ def Trans.expr (lang : Language) (e : Cst.Expr) : Except String Ast.Expr := do
     else
       let e' ← Trans.expr lang e
       return .length e'
-termination_by sizeOf e
 
 def Trans.exprs (lang : Language)
                 (exps : List Cst.Expr)
@@ -228,14 +226,13 @@ def Trans.exprs (lang : Language)
     let e' ← Trans.expr lang e
     let es' ← Trans.exprs lang es
     return e'::es'
-termination_by sizeOf exps
-
 end
 
 
-def Trans.lvalue (lang : Language)
-                 (lv : Cst.LValue)
-                 : Except String Ast.LValue := do
+def Trans.lvalue
+    (lang : Language)
+    (lv : Cst.LValue)
+    : Except String Ast.LValue := do
   match lv with
   | .var name => return .var name
   | .dot lv field =>
@@ -264,25 +261,27 @@ def Trans.lvalue (lang : Language)
       let indx' ← Trans.expr lang indx
       return .index lv' indx'
 
-def Trans.spec (lang : Language)
-               (specs : List Cst.Spec)
-               : Except String (List Ast.Anno) := do
+def Trans.spec
+    (lang : Language)
+    (specs : List Cst.Spec)
+    : Except String (List Ast.Anno) := do
   match specs with
   | []      => return []
   | s :: ss => do
     let s' ← (
         match s with
-        | .requires e   => return .requires   (← Trans.expr lang e)
-        | .ensures e    => return .ensures    (← Trans.expr lang e)
-        | .loop_invar e => return .loop_invar (← Trans.expr lang e)
-        | .assert e     => return .assert     (← Trans.expr lang e)
+        | .requires e  => return .requires  (← Trans.expr lang e)
+        | .ensures e   => return .ensures   (← Trans.expr lang e)
+        | .loopInvar e => return .loopInvar (← Trans.expr lang e)
+        | .assert e    => return .assert    (← Trans.expr lang e)
       )
     let ss' ← Trans.spec lang ss
     return s' :: ss'
 
-def Trans.anno (lang : Language)
-               (annos : List Cst.Anno)
-               : Except String (List Ast.Anno) := do
+def Trans.anno
+    (lang : Language)
+    (annos : List Cst.Anno)
+    : Except String (List Ast.Anno) := do
   if lang.under .c0 then return [] else -- remove annotations if not c0
   match annos with
   | [] => return []
@@ -292,9 +291,10 @@ def Trans.anno (lang : Language)
     let as' ← Trans.anno lang as
     return s' ++ as'
 
-def Trans.sepAnno (lang : Language)
-                  (stmt : Cst.Stmt)
-                  : Except String (List Ast.Anno × Cst.Stmt) := do
+def Trans.sepAnno
+    (lang : Language)
+    (stmt : Cst.Stmt)
+    : Except String (List Ast.Anno × Cst.Stmt) := do
   match stmt with
   | .anno a s =>
     let a' ← Trans.anno lang [a]
@@ -303,9 +303,10 @@ def Trans.sepAnno (lang : Language)
   | _ => return ([], stmt)
 
 mutual
-partial def Trans.stmts (lang : Language)
-                (stmts : List Cst.Stmt)
-                : Except String (List Ast.Stmt) := do
+partial def Trans.stmts
+    (lang : Language)
+    (stmts : List Cst.Stmt)
+    : Except String (List Ast.Stmt) := do
   match stmts with
   | [] => return []
   | .simp simp :: rest => Trans.simp lang simp rest
@@ -320,10 +321,11 @@ partial def Trans.stmts (lang : Language)
     let s' ← Trans.stmts lang (s :: rest)
     return a'.map .anno ++ s'
 
-partial def Trans.simp (lang : Language)
-               (simp : Cst.Simp)
-               (rest : List Cst.Stmt)
-               : Except String (List Ast.Stmt) := do
+partial def Trans.simp
+    (lang : Language)
+    (simp : Cst.Simp)
+    (rest : List Cst.Stmt)
+    : Except String (List Ast.Stmt) := do
   match simp with
   | .assn lv op v =>
     let lv' ← Trans.lvalue lang lv
@@ -341,7 +343,7 @@ partial def Trans.simp (lang : Language)
       | .incr => return .assn lv' (.aseq .plus) (.num 1) :: rest'
       | .decr => return .assn lv' (.aseq .minus) (.num 1) :: rest'
   | .decl type name init =>
-    let type' ← Trans.type_nonvoid lang type
+    let type' ← Trans.nonVoidType lang type
     let init' ← init.mapM (Trans.expr lang)
     let rest' ← Trans.stmts lang rest
     return .decl type' name init' rest' :: []
@@ -353,10 +355,11 @@ partial def Trans.simp (lang : Language)
       let rest' ← Trans.stmts lang rest
       return .exp e' :: rest'
 
-partial def Trans.control (lang : Language)
-                  (ctrl : Cst.Control)
-                  (rest : List Cst.Stmt)
-                  : Except String (List Ast.Stmt) := do
+partial def Trans.control
+    (lang : Language)
+    (ctrl : Cst.Control)
+    (rest : List Cst.Stmt)
+    : Except String (List Ast.Stmt) := do
   match ctrl with
   | .ite cond tt ff =>
     if lang.under .l2
@@ -425,21 +428,24 @@ partial def Trans.control (lang : Language)
       return .error e' :: rest'
 end
 
-def Trans.param (lang : Language)
-                (p : Cst.Param)
-                : Except String Ast.Param := do
+def Trans.param
+    (lang : Language)
+    (p : Cst.Param)
+    : Except String Ast.Param := do
   if lang.under .l3
   then unsupported lang "functions with parameters"
-  else return ⟨← Trans.type_nonvoid lang p.type, p.name⟩
+  else return ⟨← Trans.nonVoidType lang p.type, p.name⟩
 
-def Trans.field (lang : Language)
-                (f : Cst.Field)
-                : Except String Ast.Field := do
-  return ⟨← Trans.type_nonvoid lang f.type, f.name⟩
+def Trans.field
+    (lang : Language)
+    (f : Cst.Field)
+    : Except String Ast.Field := do
+  return ⟨← Trans.nonVoidType lang f.type, f.name⟩
 
-def Trans.gdecl (lang : Language)
-                (gdec : Cst.GDecl)
-                : Except String (Ast.GDecl) := do
+def Trans.gdecl
+    (lang : Language)
+    (gdec : Cst.GDecl)
+    : Except String (Ast.GDecl) := do
   match gdec with
   | .fdecl f =>
     if lang.under .l3
@@ -461,7 +467,7 @@ def Trans.gdecl (lang : Language)
   | .tydef t =>
     if lang.under .l3
     then unsupported lang "typdefs"
-    else return .tydef ⟨← Trans.type_nonvoid lang t.type, t.name⟩
+    else return .tydef ⟨← Trans.nonVoidType lang t.type, t.name⟩
   | .sdecl s =>
     if lang.under .l4
     then unsupported lang "struct declarations"
@@ -470,13 +476,14 @@ def Trans.gdecl (lang : Language)
     if lang.under .l4
     then unsupported lang "struct definitions"
     else return .sdef ⟨s.name, ← s.fields.mapM (Trans.field lang)⟩
-  | .cdir _d =>
+  | .cdir _ =>
     throw "Compiler directives must appear at the beginning of a file."
 
-def abstract (lang : Language)
-             (header : Option Cst.Prog)
-             (prog : Cst.Prog)
-             : Except String Ast.Prog := do
+public def abstract
+    (lang : Language)
+    (header : Option Cst.Prog)
+    (prog : Cst.Prog)
+    : Except String Ast.Prog := do
   let hast ←
     match header with
     | none | some [] => pure []

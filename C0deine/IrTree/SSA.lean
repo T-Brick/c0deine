@@ -46,46 +46,46 @@ structure Context where
   visited : Std.HashSet Label
   worklist : List Label
 
-def start_new_var (t : Temp) : StateM Context Unit := fun s =>
+def startNewVar (t : Temp) : StateM Context Unit := fun s =>
   let worklist := s.defs.getD t {} |>.toList
   ((), { s with worklist, visited := {} })
 
-@[inline] def get_frontier (l : Label) : StateM Context (Std.HashSet Label) :=
+@[inline] def getFrontier (l : Label) : StateM Context (Std.HashSet Label) :=
   fun s => (s.frontier l, s)
 
-@[inline] def add_visited (l : Label) : StateM Context Unit :=
+@[inline] def addVisited (l : Label) : StateM Context Unit :=
   fun s => ((), { s with visited := s.visited.insert l })
-@[inline] def already_visited (l : Label) : StateM Context Bool :=
+@[inline] def alreadyVisited (l : Label) : StateM Context Bool :=
   fun s => (s.visited.contains l, s)
 
-@[inline] def add_worklist (l : Label) : StateM Context Unit := do
-  if ← already_visited l then
+@[inline] def addWorklist (l : Label) : StateM Context Unit := do
+  if ← alreadyVisited l then
     fun s => ((), { s with worklist := l :: s.worklist})
 @[inline] def next : StateM Context (Option Label) := fun s =>
   match s.worklist with
   | .nil => (.none, s)
   | .cons l ls => (.some l, { s with worklist := ls })
 
-def add_phi_to_list (t : Temp) (l : Label) : StateM Context Unit := fun s =>
+def addPhiToList (t : Temp) (l : Label) : StateM Context Unit := fun s =>
   let add_vars := s.phi_add_list.getD l {} |>.insert t
   let phi_add_list := s.phi_add_list.insert l add_vars
   let def_labels := s.defs.getD t {} |>.insert l
   let defs := s.defs.insert t def_labels
   return ((), { s with defs, phi_add_list })
 
-def add_var_phi_nodes (fuel : Nat) (t : Temp) : StateM Context Unit := do
-  let _ ← start_new_var t
+def addVarPhiNodes (fuel : Nat) (t : Temp) : StateM Context Unit := do
+  let _ ← startNewVar t
   work fuel
 where work (fuel : Nat) : StateM Context Unit := do
   if fuel = 0 then return
   match ← next with
   | .none => return
   | .some d =>
-  let blocks ← get_frontier d
-  let _ ← blocks.foldM (fun _ => add_phi_to_list t) ()
+  let blocks ← getFrontier d
+  let _ ← blocks.foldM (fun _ => addPhiToList t) ()
   work (fuel - 1)
 
-def insert_phi_nodes (f : Func) (ctx : Context) : Func :=
+def insertPhiNodes (f : Func) (ctx : Context) : Func :=
   let add_list := ctx.phi_add_list
   let blocks := f.blocks.map (fun l b =>
     let temps := add_list.getD l {} |>.toList |>.map (fun t => .phi t [])
@@ -94,7 +94,7 @@ def insert_phi_nodes (f : Func) (ctx : Context) : Func :=
   )
   { f with blocks }
 
-def add_nodes (f : Func) (frontier : ControlFlow.Dom.Frontier) : Func :=
+def addNodes (f : Func) (frontier : ControlFlow.Dom.Frontier) : Func :=
   let defs := Definitions.func f
   let ctx : Context := {
     defs,
@@ -104,11 +104,11 @@ def add_nodes (f : Func) (frontier : ControlFlow.Dom.Frontier) : Func :=
     worklist := []
   }
   let size := f.blocks.size
-  let ctx := defs.keys.mapM (add_var_phi_nodes size) ctx |>.snd
-  insert_phi_nodes f ctx
+  let ctx := defs.keys.mapM (addVarPhiNodes size) ctx |>.snd
+  insertPhiNodes f ctx
 
-def add_arg (f : Func) (usage : Usage) : Label → Func :=
-  f.rewrite_stmt_at (fun
+def addArg (f : Func) (usage : Usage) : Label → Func :=
+  f.rewriteStmtAt (fun
     | .phi dest args =>
       match usage.get? dest.id with
       | .none => .some (.phi dest args)
@@ -152,13 +152,13 @@ def sized_temp (t : SizedTemp) : StateM Context SizedTemp := do
   return ⟨t.size, ← temp t.temp⟩
 
 def expr : Expr → StateM Context Expr :=
-  ExprRewriter.rewriteM_expr? (fun
+  ExprRewriter.rewriteExprM? (fun
     | .temp t => return .some <| .temp (← sized_temp t)
     | _ => return .none
   )
 
 def stmt (s : Stmt) : StateM Context Stmt := do
-  let s ← ExprRewriter.rewriteM_expr expr s
+  let s ← ExprRewriter.rewriteExprM expr s
   match s with
   | .move dest e =>
     let dest ← fresh_sized_temp dest
@@ -187,11 +187,11 @@ def blockexit (exit : BlockExit) : StateM Context BlockExit := do
   match exit with
   | .jump lbl => return .jump lbl
   | .cjump t hotpath tt ll => return .cjump (← temp t) hotpath tt ll
-  | .return e? => return .return (← ExprRewriter.rewriteM_expr expr e?)
-  | .error e => return .error (← ExprRewriter.rewriteM_expr expr e)
+  | .return e? => return .return (← ExprRewriter.rewriteExprM expr e?)
+  | .error e => return .error (← ExprRewriter.rewriteExprM expr e)
 
 def block (f : Func) (b : Block) : StateM Context Func := do
-  let b ← StmtRewriter.rewriteM_stmt (fun s => do return ← stmt s) b
+  let b ← StmtRewriter.rewriteStmtM (fun s => do return ← stmt s) b
   let exit ← blockexit b.exit
   return{ f with blocks := f.blocks.insert b.label { b with exit } }
 
@@ -206,7 +206,7 @@ partial def block (f : Func) (b : Block) : StateM Rename.Context Func := do
   -- add φ-nodes to all successors
   let succ := b.succ_labels
   let ctx ← get
-  let f := succ.foldl (fun f => Phi.add_arg f ctx.usage_map) f
+  let f := succ.foldl (fun f => Phi.addArg f ctx.usage_map) f
 
   -- recurse on the children in the dominator tree
   return ← ctx.dom_tree.getD b.label {} |>.toList |>.foldlM (fun f l => do
@@ -222,7 +222,7 @@ def func (f : Func) : Option Func := do
   -- todo, either pass this in or keep it in Func?
   let dom_info ← ControlFlow.C0_CFG.DomInfo.compute f.toC0_CFG
   -- first add the phi functions
-  let f := Phi.add_nodes f dom_info.frontier
+  let f := Phi.addNodes f dom_info.frontier
 
   -- then rename the variables
   let ctx : Rename.Context := {

@@ -2,19 +2,20 @@
    Definition of what a parser is as well as utility functions for parsing
    - James Gallicchio
  -/
-import C0deine.AuxDefs
+module
+public import C0deine.AuxDefs
 import C0deine.Utils.CliFormat
 
 namespace C0deine.Parser
 
-structure AsciiPos (s : ByteArray) where
+public structure AsciiPos (s : ByteArray) where
   pos : Nat
   h_pos : pos ≤ s.size
 deriving Repr
 
 namespace AsciiPos
 
-instance : Inhabited (AsciiPos s) := ⟨⟨0, Nat.zero_le _⟩⟩
+public instance : Inhabited (AsciiPos s) := ⟨⟨0, Nat.zero_le _⟩⟩
 
 nonrec def compare (p1 p2 : AsciiPos s) := compare p1.pos p2.pos
 
@@ -41,14 +42,16 @@ def next (p : AsciiPos s) (h : ¬p.atEnd := by assumption) : AsciiPos s :=
 end AsciiPos
 
 
-def ParserT.State.lineIndices (s : ByteArray) : Array (AsciiPos s) := Id.run do
+public def ParserT.State.lineIndices
+    (s : ByteArray)
+    : Array (AsciiPos s) := Id.run do
   let mut lines := #[⟨0, Nat.zero_le _⟩]
   for h:i in [0:s.size] do
     if s[i]'(h.2.1) = '\n'.toUInt8 then
       lines := lines.push ⟨i+1, h.2.1⟩
   return lines
 
-structure ParserT.State (s : ByteArray) where
+public structure ParserT.State (s : ByteArray) where
   lines : ThunkCache (fun () => State.lineIndices s)
   pos : AsciiPos s
 deriving Inhabited
@@ -119,7 +122,7 @@ def getLines (state : State s) (fr to' : Fin state.lines.val.get.size) : String 
 end ParserT.State
 
 
-structure ParserT.Error (s) where
+public structure ParserT.Error (s) where
   expected : List String
   stack : List (String × AsciiPos s)
 deriving Inhabited, Repr
@@ -133,7 +136,7 @@ def headToks : ParserT.Error s → List String
 | { expected, stack := [] } => expected
 | { expected := _, stack := (head,_)::_ } => [head]
 
-def formatPretty (state : State s) (e : ParserT.Error s) : String :=
+public def formatPretty (state : State s) (e : ParserT.Error s) : String :=
   let (line, col) := state.getPosLineCol
   let ctxStart : Fin _ := ⟨line.val-2, Nat.lt_of_le_of_lt (Nat.sub_le _ _) line.isLt⟩
   let ctxWidth := 80
@@ -177,37 +180,44 @@ def formatPretty (state : State s) (e : ParserT.Error s) : String :=
 
 end ParserT.Error
 
-def ParserT (m s α) := ExceptT (Unit → ParserT.Error s) (StateT (ParserT.State s) m) α
+@[expose] public def ParserT (m s α) :=
+  ExceptT (Unit → ParserT.Error s) (StateT (ParserT.State s) m) α
 
 namespace ParserT
 
 variable [Monad m]
 
-instance : Inhabited (ParserT m s α) := ⟨fun _ => pure default⟩
+public instance : Inhabited (ParserT m s α) := ⟨fun _ => pure default⟩
 
-instance : Monad (ParserT m s) :=
+public instance : Monad (ParserT m s) :=
   show Monad (ExceptT _ _) from inferInstance
-instance : MonadStateOf (ParserT.State s) (ParserT m s) :=
+public instance : MonadStateOf (ParserT.State s) (ParserT m s) :=
   show MonadStateOf _ (ExceptT _ _) from inferInstance
 
-instance : MonadLift m (ParserT m s) where
+public instance : MonadLift m (ParserT m s) where
   monadLift m := fun s => do return (.ok (← m), s)
 
-nonrec def run (s : ByteArray) (p : ParserT m s α) :=
+public nonrec def run (s : ByteArray) (p : ParserT m s α) :=
   p.run { lines := .new, pos := ⟨0, Nat.zero_le _⟩ }
 
-@[inline] def getPos : ParserT m s (AsciiPos s) :=
+@[inline] public def getPos : ParserT m s (AsciiPos s) :=
   do return (← get).pos
 
-@[inline] def setPos (p : AsciiPos s) : ParserT m s Unit :=
+@[inline] public def setPos (p : AsciiPos s) : ParserT m s Unit :=
   do set { (← get) with pos := p}
 
-@[inline] def throwExpected (es : Unit → List String) : ParserT m s α :=
+@[inline] public def throwExpected
+    (es : Unit → List String)
+    : ParserT m s α :=
   fun s => pure (.error (fun () => { expected := es (), stack := [] }), s)
 
-@[inline] def throwUnexpected : ParserT m s α := throwExpected (fun () => [])
+@[inline] public def throwUnexpected : ParserT m s α :=
+  throwExpected (fun () => [])
 
-@[inline] def withContext (name : String) (p : ParserT m s α) : ParserT m s α :=
+@[inline] public def withContext
+    (name : String)
+    (p : ParserT m s α)
+    : ParserT m s α :=
   fun s => do
   match ← p s with
   | (.ok a    , s') =>
@@ -215,14 +225,14 @@ nonrec def run (s : ByteArray) (p : ParserT m s α) :=
   | (.error e , s') =>
     return (.error <| fun () => (e ()).addStack name s.pos, s')
 
-@[inline] def eof : ParserT m s Unit := do
+@[inline] public def eof : ParserT m s Unit := do
   let p ← getPos
   if p.atEnd then
     return
   else
     throwExpected fun () => ["<eof>"]
 
-@[inline] def any : ParserT m s UInt8 := do
+@[inline] public def any : ParserT m s UInt8 := do
   let p ← getPos
   if h : p.atEnd then
     throwExpected fun () => ["<any-char>"]
@@ -230,19 +240,26 @@ nonrec def run (s : ByteArray) (p : ParserT m s α) :=
   setPos p.next
   return p.get
 
-@[inline] def withBacktracking (p : ParserT m s α) : ParserT m s α :=
+@[inline] public def withBacktracking
+    (p : ParserT m s α)
+    : ParserT m s α :=
   fun s => do
   match ← p s with
   | (.ok a, s')   => return (.ok a, s')
   | (.error e, _) => return (.error e, s)
 
-@[inline] def atomically (p : ParserT m s α) (name : Option String := none) : ParserT m s α :=
+@[inline] public def atomically
+    (p : ParserT m s α)
+    (name : Option String := none)
+    : ParserT m s α :=
   fun s => do
   match ← p s with
   | (.ok a, s')   => return (.ok a, s')
   | (.error _, _) => throwExpected (fun () => name.toList) s
 
-@[inline] def notFollowedBy (p : ParserT m s α) : ParserT m s Unit :=
+@[inline] public def notFollowedBy
+    (p : ParserT m s α)
+    : ParserT m s Unit :=
   fun s => do
   match ← p s with
   | (.ok _, _) =>
@@ -250,10 +267,10 @@ nonrec def run (s : ByteArray) (p : ParserT m s α) :=
   | (.error _, _) =>
     return (.ok (), s)
 
-@[inline] def guard (b : Bool) : ParserT m s Unit := do
+@[inline] public def guard (b : Bool) : ParserT m s Unit := do
   if b then return else throwUnexpected
 
-@[inline] def or (p1 p2 : ParserT m s α) : ParserT m s α :=
+@[inline] public def or (p1 p2 : ParserT m s α) : ParserT m s α :=
   fun state => do
   match ← p1 state with
   | (.ok a, state') => return (.ok a, state')
@@ -268,12 +285,15 @@ nonrec def run (s : ByteArray) (p : ParserT m s α) :=
   if state.pos ≠ state'.pos then
     return (.error e2, state')
   else
-    throwExpected (fun () => (e ()).headToks ++ (e2 ()).headToks) state 
+    throwExpected (fun () => (e ()).headToks ++ (e2 ()).headToks) state
 
-instance : OrElse (ParserT m s α) where
+public instance : OrElse (ParserT m s α) where
   orElse p q := or p (q ())
 
-@[inline] def withBacktrackingUntil (p : ParserT m s α) (q : α → ParserT m s β) : ParserT m s β :=
+@[inline] public def withBacktrackingUntil
+    (p : ParserT m s α)
+    (q : α → ParserT m s β)
+    : ParserT m s β :=
   fun state => do
   match ← p state with
   | (.error e, _) =>
@@ -288,12 +308,17 @@ instance : OrElse (ParserT m s α) where
   | (.ok b, state'') =>
     return (.ok b, state'')
 
-@[inline] def first (ps : List (ParserT m s α)) (h : ps ≠ [] := by simp) :=
+@[inline] public def first
+    (ps : List (ParserT m s α))
+    (h : ps ≠ [] := by simp) :=
   match ps with
   | [] => by contradiction
   | p::ps => List.foldl or p ps
 
-@[inline] def foldl (p : ParserT m s α) (q : α → ParserT m s α) : ParserT m s α := do
+@[inline] public def foldl
+    (p : ParserT m s α)
+    (q : α → ParserT m s α)
+    : ParserT m s α := do
   let a ← p
   let pos ← getPos
   aux pos a
@@ -312,32 +337,37 @@ where @[inline] aux pos a := do
   <|> (return a)
 termination_by s.size - pos.pos
 
-@[inline] def dropMany (p : ParserT m s Unit) : ParserT m s Unit :=
+@[inline] public def dropMany (p : ParserT m s Unit) : ParserT m s Unit :=
   foldl (return ()) (fun () => p)
 
-@[inline] def sepBy (sep : ParserT m s Unit) (p : ParserT m s α) : ParserT m s (Array α) :=
+@[inline] public def sepBy
+    (sep : ParserT m s Unit)
+    (p : ParserT m s α)
+    : ParserT m s (Array α) :=
   (do let a ← p
       foldl (return #[a]) (fun acc => do
         let a ← withBacktrackingUntil sep (fun () => p)
         return acc.push a))
   <|> (return #[])
 
-@[inline] def option (p : ParserT m s α) : ParserT m s (Option α) :=
+@[inline] public def option
+    (p : ParserT m s α)
+    : ParserT m s (Option α) :=
   (do let a ← p; return some a)
   <|> (return none)
 
-@[inline] def char (c : Char) : ParserT m s Unit :=
+@[inline] public def char (c : Char) : ParserT m s Unit :=
   atomically (name := s!"\"{c}\"") <| do
   let c' ← any
   guard (c = c')
 
-@[inline] def charMatching (p : Char → Bool) : ParserT m s Char :=
+@[inline] public def charMatching (p : Char → Bool) : ParserT m s Char :=
   withBacktracking (do
   let c ← any
   guard (p c)
   return c)
 
-@[inline] def string (s : String) : ParserT m src Unit :=
+@[inline] public def string (s : String) : ParserT m src Unit :=
   let L := s.toList
   do aux L (← getPos)
 where aux L p := do
@@ -348,5 +378,5 @@ where aux L p := do
     char x
     aux xs p
 
-@[inline] def wholeString (s : String) : ParserT m src Unit :=
+@[inline] public def wholeString (s : String) : ParserT m src Unit :=
   withBacktracking (string s)

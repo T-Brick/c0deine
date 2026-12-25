@@ -1,4 +1,5 @@
-import C0deine.Type.Tst
+module
+public import C0deine.Type.Tst
 
 namespace C0deine.Type.Purity
 
@@ -39,7 +40,7 @@ def Constraint.rewrite (t₁ t₂ : Tag) : Constraint → Constraint
     let ct₃' := if ct₃ == t₁ then t₂ else ct₃
     .max ct₁' ct₂' ct₃'
 
-def Constraint.reduce_max : Constraint → Constraint
+def Constraint.reduceMax : Constraint → Constraint
   | .max t .mutable .mutable => .eq t .mutable
   | .max t .readonly _ => .eq t .readonly
   | .max t _ .readonly => .eq t .readonly
@@ -58,7 +59,7 @@ def VarCtx.empty : VarCtx := Symbol.Map.empty
 def PureSet := Symbol.Map Unit
 def PureSet.empty : PureSet := Symbol.Map.empty
 
-abbrev Error := String
+public abbrev Error := String
 @[inline] def Error.hint :=
   "Functions that are used in contracts must be pure, i.e. \
    they may only modify memory that they create."
@@ -81,10 +82,10 @@ namespace Purity
 
 open Tst
 
-def new_unknown : Purity Tag := fun s =>
+def newUnknown : Purity Tag := fun s =>
   (pure (.unknown s.fresh_ty_var), { s with fresh_ty_var := s.fresh_ty_var + 1})
 
-def get_var (x : Symbol) : Purity Tag := do
+def getVar (x : Symbol) : Purity Tag := do
   let s ← get
   match s.vars.get? x with
   | .some t => return t
@@ -95,105 +96,105 @@ def get_var (x : Symbol) : Purity Tag := do
     set { s with vars, fresh_ty_var }
     return t
 
-def set_var (x : Symbol) (t : Tag) : Purity Unit := fun s =>
+def setVar (x : Symbol) (t : Tag) : Purity Unit := fun s =>
   (pure (), { s with vars := s.vars.insert x t })
 
-def add_constraint (c : Constraint) (err : Unit → String) : Purity Unit :=
+def addConstraint (c : Constraint) (err : Unit → String) : Purity Unit :=
   fun s =>
-    let c := c.reduce_max
+    let c := c.reduceMax
     if ¬c.contradiction then
       (pure (), { s with constraints := c :: s.constraints })
     else (throw (err ()), s)
 
-def expr_constraints (expr : Expr Δ Γ τ) : Purity Tag := do
+def exprConstraints (expr : Expr Δ Γ τ) : Purity Tag := do
   match (dependent := true) expr with
   | .num _ _  => return .atom
   | .char _ _ => return .atom
   | .str _ _  => return .atom
   | .var x _  =>
-    if τ.isMem then get_var x else return .atom
+    if τ.isMem then getVar x else return .atom
   | .true _   => return .atom
   | .false _  => return .atom
   | .null _   => return .mutable
-  | .unop_int _ _ _ e => return .atom
-  | .unop_bool _ _ _ e => return .atom
-  | .binop_int _ _ _ _ _ r
-  | .binop_bool _ _ _ _ _ r
-  | .binop_eq _ _ _ _ _ _ _
-  | .binop_rel_int _ _ _ _ _ _ r
-  | .binop_rel_char _ _ _ _ _ _ r => return .atom
+  | .unopInt _ _ _ e => return .atom
+  | .unopBool _ _ _ e => return .atom
+  | .binopInt _ _ _ _ _ r
+  | .binopBool _ _ _ _ _ r
+  | .binopEq _ _ _ _ _ _ _
+  | .binopCmpInt _ _ _ _ _ _ r
+  | .binopCmpChar _ _ _ _ _ _ r => return .atom
   | .ternop (τ₂ := τ) _ _ _ tt ff _ =>
     if τ.isMem then
-      let restt ← expr_constraints tt
-      let resff ← expr_constraints ff
-      let t ← new_unknown
-      let _ ← add_constraint (.max t restt resff) (fun () => toString expr)
+      let restt ← exprConstraints tt
+      let resff ← exprConstraints ff
+      let t ← newUnknown
+      let _ ← addConstraint (.max t restt resff) (fun () => toString expr)
       return t
     return .atom
   | .app _ _ _ _ _ => return .atom
   | .alloc _ => return .mutable
-  | .alloc_array _ _ _ => return .mutable
-  | .dot _ e _ _ _ => expr_constraints e
-  | .deref _ e => expr_constraints e
-  | .index _ _ e _ => expr_constraints e
+  | .allocArray _ _ _ => return .mutable
+  | .dot _ e _ _ _ => exprConstraints e
+  | .deref _ e => exprConstraints e
+  | .index _ _ e _ => exprConstraints e
   | .result _ => return .atom
   | .length _ _ => return .atom
 
-def lvalue_constraints (lval : LValue Δ Γ τ) : Purity Tag := do
+def lvalueConstraints (lval : LValue Δ Γ τ) : Purity Tag := do
   match lval with
-  | .var x _ => get_var x
-  | .dot _ l _ _ _ => lvalue_constraints l
-  | .deref _ l => lvalue_constraints l    -- todo check this
-  | .index _ _ l _ => lvalue_constraints l -- todo check this
+  | .var x _ => getVar x
+  | .dot _ l _ _ _ => lvalueConstraints l
+  | .deref _ l => lvalueConstraints l    -- todo check this
+  | .index _ _ l _ => lvalueConstraints l -- todo check this
 
-partial def stmt_constraints (stmt : Stmt Δ Γ ρ) : Purity Unit := do
+partial def stmtConstraints (stmt : Stmt Δ Γ ρ) : Purity Unit := do
   match stmt with
-  | .decl _ _ body => body.toList.foldlM (fun _ => stmt_constraints) ()
-  | .decl_init x e _ _ body =>
+  | .decl _ _ body => body.toList.foldlM (fun _ => stmtConstraints) ()
+  | .declInit x e _ _ body =>
     if x.type.isMem then
-      let t ← expr_constraints e.val
-      set_var x.data t
-    body.toList.foldlM (fun _ => stmt_constraints) ()
-  | .assign_var (τ₁ := τ) lhs _ rhs _ =>
+      let t ← exprConstraints e.val
+      setVar x.data t
+    body.toList.foldlM (fun _ => stmtConstraints) ()
+  | .assignVar (τ₁ := τ) lhs _ rhs _ =>
     if τ.isMem then
-      let tx ← lvalue_constraints lhs
-      let te ← expr_constraints rhs.val
-      let _ ← add_constraint (.eq tx .mutable)
+      let tx ← lvalueConstraints lhs
+      let te ← exprConstraints rhs.val
+      let _ ← addConstraint (.eq tx .mutable)
         (fun () => s!"{lhs} is {tx} but is being mutated")
-      add_constraint (.eq tx te) (fun () => s!"{lhs} is {tx} but ")
+      addConstraint (.eq tx te) (fun () => s!"{lhs} is {tx} but ")
     else return ()
   | .assign lhs _ _ _ =>
-    let tx ← lvalue_constraints lhs
-    add_constraint (.eq tx .mutable)
+    let tx ← lvalueConstraints lhs
+    addConstraint (.eq tx .mutable)
       (fun () => s!"{lhs} is {tx} but is being mutated")
   | .asnop _ _ lhs _ rhs =>
-    let tl ← lvalue_constraints lhs
-    let tr ← expr_constraints rhs.val
+    let tl ← lvalueConstraints lhs
+    let tr ← exprConstraints rhs.val
     -- todo check!
-    add_constraint (.eq tl tr)
+    addConstraint (.eq tl tr)
       (fun () => s!"{lhs} is {tl} but is being assigned to a value that is {tr}")
   | .expr _ => return () -- todo check
   | .ite _ _ tt ff =>
-    let _ ← tt.toList.foldlM (fun _ => stmt_constraints) ()
-    ff.toList.foldlM (fun _ => stmt_constraints) ()
+    let _ ← tt.toList.foldlM (fun _ => stmtConstraints) ()
+    ff.toList.foldlM (fun _ => stmtConstraints) ()
   | .while _ _ _ body => -- check annos??
-    body.toList.foldlM (fun _ => stmt_constraints) ()
-  | .return_void _ => return ()
-  | .return_tau _ _ => return ()
+    body.toList.foldlM (fun _ => stmtConstraints) ()
+  | .returnVoid _ => return ()
+  | .returnTau _ _ => return ()
   | .assert _ _ => return () -- check?
   | .error _ _ => return ()
   | .anno _ => return () -- check?
 
-def stmts_constraints (stmts : Stmt.List Δ Γ ρ) : Purity Unit :=
+def stmtsConstraints (stmts : Stmt.List Δ Γ ρ) : Purity Unit :=
   stmts.toList.foldlM (fun _ stmt =>
-    stmt_constraints stmt
+    stmtConstraints stmt
     |>.tryCatch (fun e =>
       let stmtStr := toString stmt |>.replace "\n" "\n  "
       throw s!"In statement:\n  {stmtStr}\n{e}\n{Error.hint}"
     )
   ) ()
 
-partial def solve_contraints : Purity Bool := do
+partial def solveConstraints : Purity Bool := do
   let s ← get
   let constraints := s.constraints
   work constraints
@@ -204,9 +205,12 @@ where work (constraints : List Constraint) : Purity Bool := do
     if c.contradiction then return false
     match c with
     | .eq t₁ t₂ => work (cs.map (Constraint.rewrite t₁ t₂))
-    | .max _ _ _ => work (cs ++ [c.reduce_max])
+    | .max _ _ _ => work (cs ++ [c.reduceMax])
 
-def gdecl_check_purity (calls : Calls) (g : GDecl Δ₁ Δ₂) : Except Purity.Error Bool := do
+def gdeclCheckPurity
+    (calls : Calls)
+    (g : GDecl Δ₁ Δ₂)
+    : Except Purity.Error Bool := do
   match (dependent := true) g with
   | .fdef f =>
     let state : Purity.State := {
@@ -218,30 +222,34 @@ def gdecl_check_purity (calls : Calls) (g : GDecl Δ₁ Δ₂) : Except Purity.E
     let state ← (fun _ => do
       if must_be_pure then
         let (exn, state) := f.params.foldlM (fun _ x =>
-          set_var (Typ.Typed.data x) .readonly
+          setVar (Typed.data x) .readonly
         ) () state
         let _ ← exn
         return state
       else return state) ()
-    let (exn, state) := stmts_constraints f.body state
+    let (exn, state) := stmtsConstraints f.body state
     let _ ← exn.tryCatch (fun e =>
       throw s!"\nFunction '{f.name}' is expected to be pure but isn't.\n{e}"
     )
-    let is_pure ← solve_contraints state |>.fst
+    let is_pure ← solveConstraints state |>.fst
     if must_be_pure && !is_pure then
       throw s!"\nFunction {f.name} is expected to be pure but isn't.\n{Error.hint}"
     return is_pure
   | .fdecl _ => return true
   | .sdef _ => return true
 
-def gdecls_check_purity (calls : Calls) (l : GDecl.List Δ₁ Δ₂) : Except Purity.Error Bool := do
+def gdeclsCheckPurity
+    (calls : Calls)
+    (l : GDecl.List Δ₁ Δ₂)
+    : Except Purity.Error Bool := do
   match (dependent := true) l with
   | .nil => return true
   | .cons gs g =>
-    let _ ← gdecls_check_purity calls gs
-    gdecl_check_purity calls g
-  | .update gs => gdecls_check_purity calls gs
+    let _ ← gdeclsCheckPurity calls gs
+    gdeclCheckPurity
+        calls g
+  | .update gs => gdeclsCheckPurity calls gs
 
-def check_purity (p : Prog) : Except Purity.Error Unit := do
-  let _ ← gdecls_check_purity p.pure_funcs p.body
+public def checkPurity (p : Prog) : Except Purity.Error Unit := do
+  let _ ← gdeclsCheckPurity p.pureFunctions p.body
   return

@@ -7,17 +7,27 @@ import C0deine.Experimental.Prover.SyntaxTree.Dynamics.Step
 
 namespace C0deine.Pst.Dynamics
 
-theorem Step.UnOp.deterministic {op : Tst.UnOp} {v v₁ v₂ : Value}
-    (h₁ : Step.UnOp op v v₁) (h₂ : Step.UnOp op v v₂) : v₁ = v₂ := by
+open Operators
+
+theorem Step.UnOp.deterministic
+    {op : Operators.UnOp}
+    {v v₁ v₂ : Value}
+    (h₁ : Step.UnOp op v v₁)
+    (h₂ : Step.UnOp op v v₂)
+    : v₁ = v₂ := by
   cases h₁ <;> (cases h₂; rfl)
 
-theorem Step.BinOp.Int.deterministic {op : Tst.BinOp.Int} {v₁ v₂ : Value}
+theorem Step.BinOp.Int.deterministic
+    {op : Operators.BinOp.Int}
+    {v₁ v₂ : Value}
     (h₁ : Step.BinOp.Int v₁ op v₂ r₁)
     (h₂ : Step.BinOp.Int v₁ op v₂ r₂)
     : r₁ = r₂ := by
   cases h₁ <;> (cases h₂; rfl)
 
-theorem Step.BinOp.Cmp.deterministic {op : Comparator} {v₁ v₂ : Value}
+theorem Step.BinOp.Cmp.deterministic
+    {op : Operators.BinOp.Cmp}
+    {v₁ v₂ : Value}
     (h₁ : Step.BinOp.Cmp v₁ op v₂ r₁)
     (h₂ : Step.BinOp.Cmp v₁ op v₂ r₂)
     : r₁ = r₂ := by

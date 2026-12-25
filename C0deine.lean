@@ -1,5 +1,4 @@
-import C0deine.Utils.Comparison
-import C0deine.Utils.Register
+import C0deine.Utils.Operators
 
 import C0deine.Config.Config
 import C0deine.Config.Language
